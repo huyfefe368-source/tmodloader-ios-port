@@ -21,7 +21,7 @@ env:
 jobs:
   ios-build:
     name: Single macOS runner — validate, compile and test
-    runs-on: ${{ inputs.compile_dotnet_probe && 'xcode-27' || 'macos-26-intel' }}
+    runs-on: ${{ (github.event_name == 'push' || inputs.compile_dotnet_probe) && 'xcode-27' || 'macos-26-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,14 +49,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash ci/test-ios.sh
       - name: Optional matching .NET SDK
-        if: ${{ !cancelled() && inputs.compile_dotnet_probe }}
+        if: ${{ !cancelled() && (github.event_name == 'push' || inputs.compile_dotnet_probe) }}
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.405'
         env:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/tmli-dotnet10
       - name: Optional .NET 10 simulator and unsigned device-target compile
-        if: ${{ !cancelled() && inputs.compile_dotnet_probe }}
+        if: ${{ !cancelled() && (github.event_name == 'push' || inputs.compile_dotnet_probe) }}
         env:
           DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
         run: bash ci/build-dotnet-probe.sh
