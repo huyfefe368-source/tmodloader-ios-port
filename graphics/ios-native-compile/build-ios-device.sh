@@ -63,11 +63,18 @@ python3 "$scene/test_scene_patch.py" "$work/deps/SDL2" 2>&1 | tee "$out/scene-pa
 cc -std=c11 -Wall -Wextra -Wpedantic -Werror "$scene/test_scene_state.c" -o "$work/test_scene_state"
 "$work/test_scene_state" | tee "$out/scene-state-test.txt"
 python3 "$scene/apply_scene_patch.py" --source "$work/deps/SDL2" | tee "$out/scene-patch-apply.txt"
+case "${TMLI_BUILD_RENDERER_APP:-0}" in
+  0) bundle_flag=OFF ;;
+  1) bundle_flag=ON ;;
+  *) echo 'TMLI_BUILD_RENDERER_APP must be 0 or 1' >&2; exit 2 ;;
+esac
+app_id="${TMLI_PROBE_BUNDLE_ID:-org.tmli.lab.rgbprobe}"
 stage=configure-device
 cmake -S "$here" -B "$work/build" -G Ninja \
     -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdkpath" \
     -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
     -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DCMAKE_BUILD_TYPE=Release \
+    -DTMLI_BUILD_RENDERER_APP="$bundle_flag" -DTMLI_PROBE_BUNDLE_ID="$app_id" \
     -DTMLI_ENABLE_SDL2_SINGLE_SCENE=ON \
     -DFNA3D_SOURCE="$work/deps/FNA3D" -DSDL2_SOURCE="$work/deps/SDL2" \
     -DMOLTENVK_ARCHIVE="$work/deps/MoltenVK/libMoltenVK.a" \
@@ -95,12 +102,22 @@ printf 'Native static device target compilation: PASS; no app run.\n' > "$out/st
 stage=link-device-native-probe
 cmake --build "$work/build" --target tmli_ios_renderer_compile_probe --parallel 2 \
     2>&1 | tee "$out/native-link.log"
-exe="$work/build/tmli_ios_renderer_compile_probe"
+if [[ "$bundle_flag" == ON ]]; then
+    bundle="$work/build/TMLIRGBProbe.app"
+    exe="$bundle/TMLIRGBProbe"
+else
+    exe="$work/build/tmli_ios_renderer_compile_probe"
+fi
 python3 "$here/verify_ios_binary.py" "$exe" --kind executable \
     | tee "$out/probe-ios-arm64.json"
 # Verify the ordinary public Vulkan function survived static linkage.
 xcrun nm -gU "$exe" > "$out/public-symbols.txt"
 grep -Eq '(^|[[:space:]])_vkGetInstanceProcAddr$' "$out/public-symbols.txt"
+# Check the actual Mach-O export trie independently of nm.
+xcrun llvm-objdump --macho --exports-trie "$exe" > "$out/native-export-trie.txt"
+python3 "$here/verify_managed_exports.py" --nm "$out/public-symbols.txt" \
+  --trie "$out/native-export-trie.txt" | tee "$out/fna-managed-export-check.txt"
+
 xcrun otool -L "$exe" | tee "$out/linked-public-dependencies.txt"
 python3 - "$out/linked-public-dependencies.txt" <<'PY_CHECK_DEPS'
 from pathlib import Path
@@ -115,12 +132,40 @@ PY_CHECK_DEPS
 # Log the final Mach-O hash only. Do not transfer/upload this binary or
 # third-party source into the source-only public repository.
 shasum -a 256 "$exe" | awk '{print $1}' > "$out/native-probe-sha256.txt"
+if [[ "$bundle_flag" == ON ]]; then
+    stage=inspect-unsigned-application
+    plutil -lint "$bundle/Info.plist"
+    python3 "$here/verify_probe_bundle.py" "$bundle" --bundle-id "$app_id" \
+        --sha256 "$(cat "$out/native-probe-sha256.txt")" --scene-manifest "$scene/SceneManifest.plist" \
+        | tee "$out/native-probe-app.json"
+    # Scene class must be inside the linked image, not just mentioned in plist.
+    xcrun otool -ov "$exe" > "$work/objc-metadata.txt"
+    grep -Fq 'TMLIUIKitSceneDelegate' "$work/objc-metadata.txt"
+    # By default only text evidence survives; never place bundle in CI logs/artifacts.
+    if [[ -n "${TMLI_PROBE_APP_PARENT:-}" ]]; then
+        python3 - "$root" "$out" "$bundle" "$TMLI_PROBE_APP_PARENT" <<'COPY_APP'
+from pathlib import Path
+import shutil, sys
+root, evidence, src = map(lambda x: Path(x).resolve(),sys.argv[1:4])
+directory = Path(sys.argv[4])
+if not directory.is_absolute():sys.exit("Bundle parent must be absolute")
+dest = directory.resolve() / src.name
+if dest.is_relative_to(root) or dest.is_relative_to(evidence):
+    sys.exit("Never put the bundle in source or public evidence")
+dest.parent.mkdir(parents=True, exist_ok=True)
+shutil.copytree(src, dest)  # fail if destination already exists
+COPY_APP
+    fi
+fi
 stage=complete
 cat > "$out/STATUS.txt" <<'EOF'
 Native SDL2 + pinned FNA3D Vulkan + public MoltenVK device-target compile and link: PASS.
 Executable platform and arch: iOS device arm64 (link evidence only).
-No app bundle, installation, device signing, simulator execution, MoltenVK device rendering, or JIT.
+No installation, device signing, renderer simulator execution, MoltenVK device rendering, or JIT.
 Experimental single-primary UIScene adapter: applied and compiled; actual lifecycle and iOS27 latest-SDK launch NOT VERIFIED.
 Terraria, managed engine/mods, launchReady: NOT VERIFIED.
 EOF
+if [[ "$bundle_flag" == ON ]]; then
+    echo 'Unsigned RGB diagnostic app bundle: PASS (packaged only; no device launch).' >> "$out/STATUS.txt"
+fi
 cat "$out/STATUS.txt"

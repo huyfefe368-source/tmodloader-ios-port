@@ -20,6 +20,7 @@ mkdir -p "$OUT_DIR"
 fp="$(dirname "$FNA3D_LIBRARY")";sp="$(dirname "$SDL2_LIBRARY")"
 "${CC:-cc}" -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror \
     -I "$SDL2_INCLUDE_DIR" -I "$FNA3D_INCLUDE_DIR" \
-    "$here/native-render-probe.c" "$FNA3D_LIBRARY" "$SDL2_LIBRARY" \
+    "$here/native-render-probe.c" -I "$here/../Sources/CTouchState/include" \
+    "$here/../Sources/CTouchState/tmli_touch.c" -lm "$FNA3D_LIBRARY" "$SDL2_LIBRARY" \
     "-Wl,-rpath,$fp" "-Wl,-rpath,$sp" -o "$OUT_DIR/native-render-probe"
 printf 'Host probe compiled: %s\n' "$OUT_DIR/native-render-probe"

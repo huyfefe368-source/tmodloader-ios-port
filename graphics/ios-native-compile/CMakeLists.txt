@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
 
-# This target is compile/link evidence only. Never make an .app or launch it.
+# The optional bundle uses the same linked RGB probe, not a game.
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
   message(FATAL_ERROR "Device-target iOS SDK only")
 endif()
@@ -97,6 +97,11 @@ target_link_libraries(tmli_legacy_fna3d PUBLIC SDL2::SDL2-static)
 # archive's ordinary Vulkan entrypoint in the Mach-O; no runtime code loading
 # outside the signed app, special entitlements or platform workarounds.
 add_executable(tmli_ios_renderer_compile_probe "${NATIVE_PROBE_SOURCE}")
+target_sources(tmli_ios_renderer_compile_probe PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../Sources/CTouchState/tmli_touch.c"
+    "${CMAKE_CURRENT_LIST_DIR}/../native-render-probe/ios-safe-insets.m")
+target_include_directories(tmli_ios_renderer_compile_probe PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/../Sources/CTouchState/include")
 set_target_properties(tmli_ios_renderer_compile_probe PROPERTIES
     MACOSX_BUNDLE FALSE LINKER_LANGUAGE CXX C_STANDARD 11 C_EXTENSIONS OFF)
 target_compile_options(tmli_ios_renderer_compile_probe PRIVATE
@@ -107,9 +112,48 @@ target_link_options(tmli_ios_renderer_compile_probe PRIVATE
   "LINKER:-ObjC"
   "LINKER:-u,_vkGetInstanceProcAddr"
   "LINKER:-exported_symbol,_vkGetInstanceProcAddr")
+# Retain and export each native symbol requested by pinned managed FNA.
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/fna-managed-exports.txt" TMLI_FNA_IMPORTS)
+list(LENGTH TMLI_FNA_IMPORTS TMLI_FNA_IMPORT_COUNT)
+if(NOT TMLI_FNA_IMPORT_COUNT EQUAL 81)
+  message(FATAL_ERROR "Incorrect pinned managed FNA symbol count")
+endif()
+foreach(symbol IN LISTS TMLI_FNA_IMPORTS)
+  if(NOT symbol MATCHES "^FNA3D_[A-Za-z0-9_]+$")
+    message(FATAL_ERROR "Invalid managed FNA export name")
+  endif()
+  target_link_options(tmli_ios_renderer_compile_probe PRIVATE
+    "LINKER:-u,_${symbol}" "LINKER:-exported_symbol,_${symbol}")
+endforeach()
+
 # Official MoltenVK static linking guide's public iOS frameworks.
 foreach(framework Metal Foundation QuartzCore CoreGraphics IOSurface UIKit)
   find_library(fw_${framework} NAMES "${framework}" REQUIRED)
   target_link_libraries(tmli_ios_renderer_compile_probe PRIVATE
     "${fw_${framework}}")
 endforeach()
+
+# Package only the existing SDL_main diagnostic. Do not substitute a second
+# entry point, an app host pretending to render, or any external assets.
+option(TMLI_BUILD_RENDERER_APP "Emit device RGB probe as a standard app bundle" OFF)
+set(TMLI_PROBE_BUNDLE_ID "org.tmli.lab.rgbprobe" CACHE STRING "Device probe bundle ID")
+if(TMLI_BUILD_RENDERER_APP)
+  if(NOT TMLI_ENABLE_SDL2_SINGLE_SCENE)
+    message(FATAL_ERROR "The device probe requires the single-scene SDL2 adapter")
+  endif()
+  if(NOT TMLI_PROBE_BUNDLE_ID MATCHES "^[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+$")
+    message(FATAL_ERROR "Invalid probe bundle ID")
+  endif()
+  target_compile_definitions(tmli_ios_renderer_compile_probe PRIVATE TMLI_DEVICE_PROBE_APP=1)
+  target_sources(tmli_ios_renderer_compile_probe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ProbeResult.m")
+  set_source_files_properties(ProbeResult.m PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_include_directories(tmli_ios_renderer_compile_probe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  set_target_properties(tmli_ios_renderer_compile_probe PROPERTIES
+    MACOSX_BUNDLE TRUE
+    OUTPUT_NAME TMLIRGBProbe
+    MACOSX_BUNDLE_GUI_IDENTIFIER "${TMLI_PROBE_BUNDLE_ID}"
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/RGBProbe-Info.plist.in"
+    XCODE_GENERATE_SCHEME TRUE
+    XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${TMLI_PROBE_BUNDLE_ID}"
+    XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1")
+endif()

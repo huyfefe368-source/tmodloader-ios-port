@@ -142,3 +142,21 @@ The sample uses the standard SDL public C main path and no second renderer.
 No iOS build, MoltenVK device, simulator, native JIT, Terraria or mod support
 has been verified. Passing the Linux host probe must not change
 graphicsBridgeReady/launchReady in the launcher.
+
+### SDL2 touch diagnostic (not in-game controls)
+The owned SDL window's event pump now forwards its own SDL_FINGERDOWN,
+SDL_FINGERMOTION and SDL_FINGERUP events into the same portable touch-state
+implementation used by the separate Swift UI tests. The renderer consumes one
+snapshot per event/render tick. It does not inject keyboard/mouse events, run a
+game, or draw a control overlay. Diagnostic aim coordinates are window points,
+not the FNA backbuffer; a future game must supply its actual viewport and bind
+abstract actions. UIKit safe insets come from the actual UIWindow reported by
+SDL's public syswm API. No simultaneous UIKit touch recognizer is installed.
+
+The local SDL event queue test deliberately creates events only inside a dummy
+test window. With SDL2_INCLUDE_DIR and SDL2_LIBRARY set as for the host build,
+run `bash graphics/native-render-probe/test-sdl-touch-queue.sh`. This covers
+simultaneous touches from multiple devices, movement, short taps, coordinate
+transform, cancellation, foreground/focus recovery and rejection of synthetic
+mouse touches/wrong-window events. It is not proof of physical touch dispatch,
+Apple safe-area behaviour, gameplay or JIT.

@@ -127,3 +127,36 @@ If it passes, only mark **native device-target compile/link** verified.
 Do not set graphicsBridgeReady, runtime/JIT readiness or launchReady;
 actual signed iPhone MoltenVK rendering, scene lifecycle behaviour and
 full managed engine integration have not been demonstrated.
+
+### Real graphical diagnostic bundle (not a playable game)
+
+`TMLI_BUILD_RENDERER_APP=1` builds the **same native SDL2main/FNA3D/MoltenVK
+executable** as a standard, pre-signing `TMLIRGBProbe.app`, with a UIKit
+single-scene Info.plist. It contains no game, audio, mods or JIT. The ordinary
+hosted job does NOT sign, upload the app, or launch it. Only its structure,
+linked image metadata, scene delegate presence, and SHA-256 are checked there.
+The 27 separate Swift simulator XCTest cases do not execute this app.
+
+To prepare a normal developer-signed device run on a Mac with Xcode, the audited
+iPhoneOS SDK (26.5 or later), Python 3.10+, CMake and network for official pins:
+
+    TMLI_XCODE_WORK="$HOME/tmp/rgb-probe-device-01" \
+    TMLI_PROBE_BUNDLE_ID="com.yourteam.rgbprobe" TMLI_FETCH_OFFICIAL=1 \
+    bash graphics/ios-native-compile/prepare-probe-xcode.sh
+
+Choose a fresh work path and your own bundle identifier. Open the printed
+project in Xcode, select the probe target and your Apple development team in
+Signing & Capabilities, select the connected iPhone as destination, and Run.
+Read the original device report/console and observe actual red, green and blue
+frames; a linked executable or generated bundle is NOT display proof. Test
+rotation, background then foreground, and verify rendering resumes in the same
+launch. If a step cannot be verified, report it as untested. A physical test
+requires an authorized iPhone and development provisioning; neither is done by CI.
+
+For a pre-signing local bundle without Xcode UI use the existing
+`build-ios-device.sh` with `TMLI_BUILD_RENDERER_APP=1` and the usual external
+evidence and dependency options. `TMLI_PROBE_APP_PARENT` may name a second
+private absolute output directory *outside* source and public evidence. It saves
+the verified bundle there and refuses an existing target. If unset, no binary
+survives the temporary build. This route does not sign/install. Do not put
+certificates, profiles, private game data or binary packages in the repo.
