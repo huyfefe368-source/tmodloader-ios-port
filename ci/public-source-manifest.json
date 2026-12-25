@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "xcode": {
+    "project": "app/TModLoaderIOS.xcodeproj",
+    "scheme": "TModLoaderIOS",
+    "product": "TModLoaderIOS.app",
+    "testTarget": "TModLoaderIOSTests"
+  },
+  "upstreamLock": "research/upstream.lock.json",
+  "artifactPolicy": {
+    "kind": "source-only-portability-scaffold",
+    "playableTerrariaPort": false,
+    "physicalDeviceJitVerified": false,
+    "deviceSignedForInstallation": false,
+    "includesTerrariaBinariesOrAssets": false
+  },
+  "resources": []
+}

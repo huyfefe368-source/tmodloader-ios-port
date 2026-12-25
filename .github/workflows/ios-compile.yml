@@ -1,0 +1,124 @@
+# Copy to .github/workflows/ios-compile.yml (repo root) to activate.
+name: iOS portability lab — compile and tests
+'on':
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      compile_dotnet_probe:
+        type: boolean
+        description: Optional supported .NET iOS simulator diagnostic compile (not device JIT)
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+jobs:
+  public-source-and-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Public source and provenance gates
+        run: |
+          python3 ci/validate_source.py --root . --tracked
+          python3 -m unittest discover -s ci -p 'test_*.py' -v
+          python3 -m unittest discover -s tests -v
+      - name: Original C touch state host tests
+        run: bash graphics/test-host.sh
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.428'
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/tmli-dotnet8
+      - name: Legacy net8 desktop probe (not iOS)
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          selection="$(mktemp -d)"
+          cd "$selection"
+          printf '%s\n' '{"sdk":{"version":"8.0.428","rollForward":"disable"}}' > global.json
+          test "$(dotnet --version)" = "8.0.428"
+          bash "$GITHUB_WORKSPACE/runtime/check-host.sh"
+          echo "Desktop-only diagnostic, not physical iPhone JIT evidence." >> "$GITHUB_STEP_SUMMARY"
+  native-compile:
+    name: Native ${{ matrix.target }} compile only
+    needs: public-source-and-host
+    runs-on: xcode-27
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [simulator, device]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Supported native Xcode compile
+        run: bash ci/build-ios.sh "$TARGET"
+      - name: Upload compile evidence (no IPA)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ matrix.target }}-compile-evidence
+          path: ${{ runner.temp }}/ci-output/${{ matrix.target }}/
+          retention-days: 7
+          if-no-files-found: warn
+  swift-and-xctest:
+    needs: public-source-and-host
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Original Swift touch wrapper host tests
+        run: swift test --package-path graphics
+      - name: Native iOS simulator XCTest (no device evidence)
+        run: bash ci/test-ios.sh
+      - name: Upload simulator XCTest evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-simulator-xctest-evidence
+          path: ${{ runner.temp }}/ci-output/xctest/
+          retention-days: 7
+          if-no-files-found: warn
+  optional-dotnet-simulator-probe:
+    if: github.event_name == 'workflow_dispatch' && inputs.compile_dotnet_probe
+    needs: public-source-and-host
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.405'
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/tmli-dotnet10
+      - name: Supported .NET 10 simulator-only diagnostic compile
+        run: bash ci/build-dotnet-probe.sh
+      - name: Upload managed simulator compile evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dotnet-simulator-probe-compile-evidence
+          path: ${{ runner.temp }}/ci-output/dotnet-probe/
+          retention-days: 7
+          if-no-files-found: warn

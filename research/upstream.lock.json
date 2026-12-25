@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "repository": "https://github.com/tModLoader/tModLoader",
+    "releaseTag": "v2026.10.3.1",
+    "commit": "34c42cdbe34c8f7c4eff72d318710768acd31928",
+    "publishedAt": "2026-12-01T08:52:13Z",
+    "desktopBaseVersion": "1.4.4.9",
+    "desktopTargetFramework": "net8.0"
+  },
+  "policy": {
+    "redistributeTerraria": false,
+    "retainUpstreamOwnershipChecks": true,
+    "mandatoryPhysicalDeviceJit": true,
+    "acceptAotOrInterpreterAsJit": false,
+    "deviceJitEvidence": "unverified",
+    "automatedPublicCIContainsGameAssets": false
+  }
+}

@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: MIT
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+#if TML_X64_SIMULATOR
+using System.Reflection.Emit;
+#endif
+
+namespace TmlIos.DeviceProbe;
+
+public static class DeviceReport
+{
+    public static string Render()
+    {
+        bool supported = RuntimeFeature.IsDynamicCodeSupported;
+        bool compiled = RuntimeFeature.IsDynamicCodeCompiled;
+        // This checks ordinary pre-existing managed code, not a JIT.
+        int[] values = { Arithmetic(2), Arithmetic(-4), Arithmetic(0) };
+        bool arithmeticOk = values.SequenceEqual(new[] { 13, -5, 7 });
+
+#if TML_X64_SIMULATOR
+        string target = "Intel iOS simulator build";
+        string dynamicProbe = ProbeIntelSimulator();
+#elif TML_ARM64_SIMULATOR
+        string target = "ARM64 iOS simulator build";
+        string dynamicProbe = "SKIPPED: platform does not permit native dynamic code.";
+#else
+        string target = "iOS physical-device build";
+        string dynamicProbe = "BLOCKED: standard iOS device runtime does not permit native dynamic code.";
+#endif
+
+        return string.Join("\n", new[]
+        {
+            "TML managed runtime diagnostic",
+            "Not Terraria or a full mod loader",
+            "",
+            "Target: " + target,
+            "Framework: " + RuntimeInformation.FrameworkDescription,
+            "OS: " + RuntimeInformation.OSDescription,
+            "OS architecture: " + RuntimeInformation.OSArchitecture,
+            "Process architecture: " + RuntimeInformation.ProcessArchitecture,
+            "",
+            "IsDynamicCodeSupported: " + supported,
+            "IsDynamicCodeCompiled: " + compiled,
+            "Ordinary managed arithmetic: " + (arithmeticOk ? "PASS" : "FAIL") +
+                " (" + string.Join(", ", values) + ")",
+            "The ordinary arithmetic is NOT evidence of JIT.",
+            "",
+            "Generated arithmetic probe: " + dynamicProbe,
+            "",
+            "Physical iPhone native JIT verified: NO",
+            "Mandatory device JIT release gate: NOT MET",
+            "An interpreter or simulator is not native device JIT."
+        });
+    }
+
+    private static int Arithmetic(int x) => 3 * x + 7;
+
+#if TML_X64_SIMULATOR
+    private static string ProbeIntelSimulator()
+    {
+        // Only the Intel simulator target includes this fixture. Check actual
+        // process architecture and both runtime flags before any dynamic code.
+        if (RuntimeInformation.ProcessArchitecture != Architecture.X64 ||
+            !RuntimeFeature.IsDynamicCodeSupported ||
+            !RuntimeFeature.IsDynamicCodeCompiled)
+            return "SKIPPED: compiled dynamic code unavailable.";
+
+        try
+        {
+            var method = new DynamicMethod("SimulatorArithmetic", typeof(int),
+                new[] { typeof(int) });
+            var il = method.GetILGenerator();
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldc_I4_3);
+            il.Emit(OpCodes.Mul);
+            il.Emit(OpCodes.Ldc_I4_7);
+            il.Emit(OpCodes.Add);
+            il.Emit(OpCodes.Ret);
+            var evaluate = (Func<int, int>)method.CreateDelegate(typeof(Func<int, int>));
+            return evaluate(2) == 13 && evaluate(-4) == -5 && evaluate(0) == 7
+                ? "PASS (Intel simulator only)"
+                : "FAIL (unexpected result)";
+        }
+        catch (Exception ex)
+        {
+            return "FAIL (" + ex.GetType().Name + ")";
+        }
+    }
+#endif
+}
