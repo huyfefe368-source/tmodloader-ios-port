@@ -56,11 +56,19 @@ else
     echo "Supply TMLI_IOS_ARCHIVES or explicitly enable TMLI_FETCH_OFFICIAL=1." >&2
     exit 2
 fi
+stage=experimental-single-scene-patch
+scene="$here/../ios-scene-adapter"
+python3 "$scene/apply_scene_patch.py" --source "$work/deps/SDL2" --check-only | tee "$out/scene-patch-check.txt"
+python3 "$scene/test_scene_patch.py" "$work/deps/SDL2" 2>&1 | tee "$out/scene-patch-test.txt"
+cc -std=c11 -Wall -Wextra -Wpedantic -Werror "$scene/test_scene_state.c" -o "$work/test_scene_state"
+"$work/test_scene_state" | tee "$out/scene-state-test.txt"
+python3 "$scene/apply_scene_patch.py" --source "$work/deps/SDL2" | tee "$out/scene-patch-apply.txt"
 stage=configure-device
 cmake -S "$here" -B "$work/build" -G Ninja \
     -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdkpath" \
     -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
     -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DCMAKE_BUILD_TYPE=Release \
+    -DTMLI_ENABLE_SDL2_SINGLE_SCENE=ON \
     -DFNA3D_SOURCE="$work/deps/FNA3D" -DSDL2_SOURCE="$work/deps/SDL2" \
     -DMOLTENVK_ARCHIVE="$work/deps/MoltenVK/libMoltenVK.a" \
     -DNATIVE_PROBE_SOURCE="$root/graphics/native-render-probe/native-render-probe.c" \
@@ -112,7 +120,7 @@ cat > "$out/STATUS.txt" <<'EOF'
 Native SDL2 + pinned FNA3D Vulkan + public MoltenVK device-target compile and link: PASS.
 Executable platform and arch: iOS device arm64 (link evidence only).
 No app bundle, installation, device signing, simulator execution, MoltenVK device rendering, or JIT.
-BLOCKED: chosen SDL2 UIKit app delegate lacks UIScene support; iOS27 latest-SDK launch not verified.
+Experimental single-primary UIScene adapter: applied and compiled; actual lifecycle and iOS27 latest-SDK launch NOT VERIFIED.
 Terraria, managed engine/mods, launchReady: NOT VERIFIED.
 EOF
 cat "$out/STATUS.txt"

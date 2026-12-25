@@ -37,6 +37,11 @@ if(NOT TARGET SDL2::SDL2-static OR NOT TARGET SDL2::SDL2main)
   message(FATAL_ERROR "Reviewed SDL2 static targets missing")
 endif()
 
+option(TMLI_ENABLE_SDL2_SINGLE_SCENE "Compile the experimental SDL2 scene adapter" OFF)
+if(TMLI_ENABLE_SDL2_SINGLE_SCENE)
+  target_compile_definitions(SDL2-static PRIVATE TMLI_SDL2_SINGLE_SCENE=1)
+endif()
+
 # Exact source list of FNA3D's pinned Xcode-iOS target (not current FNA3D
 # main and not the desktop CMake's OpenGL/D3D backends).
 set(TMLI_FNA3D_IOS_SOURCES

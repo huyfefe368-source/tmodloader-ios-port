@@ -22,7 +22,8 @@ device signing/installation, or app launch. No extra CI job/runner is defined.
   states that iOS27 apps built with its latest SDK must adopt UIScene or fail
   to launch. Thus a successful link here cannot be promoted to an app/IPA or
   launch-ready claim. A genuine compatible SDL2 scene lifecycle implementation
-  is a separate required engineering change.
+  is an experimental source patch included by this compile gate; see
+  [single-primary scene adapter](../ios-scene-adapter/README.md).
 - Official public [MoltenVK v1.4.2 iOS release](https://github.com/KhronosGroup/MoltenVK/releases/tag/v1.4.2)
   commit db66022459ffb663aa2b50f6b018bc2e124f5edf, release asset
   MoltenVK-ios.tar, was actually retrieved and matched release metadata:
@@ -113,25 +114,16 @@ with public static MoltenVK → verify executable architecture, platform,
 exported public Vulkan symbol, public dynamic dependencies and SHA. A failed
 stage exits nonzero and preserves logs; it does not imply subsequent passes.
 
-A later integration into the **existing** single CI job could add one
-manual-off-by-default workflow_dispatch boolean, compile_native_renderer_ios,
-and extend the existing runner choice to select its supported Xcode 27 runner
-for this optional request. Add one sequential step **after** earlier tests
-and before current evidence upload; do NOT create a second job or dispatch
-while another job is active. Example step only (not an active workflow):
-
-```yaml
-- name: Optional native FNA3D iPhoneOS device compile/link (not device run)
-  if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.compile_native_renderer_ios }}
-  env:
-    DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    TMLI_FETCH_OFFICIAL: '1'
-    TMLI_IOS_EVIDENCE_DIR: ${{ runner.temp }}/ci-output/native-renderer-ios
-  run: bash graphics/ios-native-compile/build-ios-device.sh
-```
+The existing single macOS CI job now runs this gate sequentially after the
+native simulator tests. Pushes use the standard Intel runner with Xcode 26.6;
+manual managed-probe requests use Xcode 27.2 and may also request this renderer
+gate. Before configuring, the gate verifies and tests the experimental SDL2
+scene patch against pristine pinned source, applies it in its disposable work
+directory, and sets `TMLI_ENABLE_SDL2_SINGLE_SCENE=ON`. The separate portable
+state/pinning tests are included in text evidence. No second job is added.
 
 Do not upload archives, SDKs, game files or compiled binaries from this step.
 If it passes, only mark **native device-target compile/link** verified.
 Do not set graphicsBridgeReady, runtime/JIT readiness or launchReady;
-actual signed iPhone MoltenVK rendering, scene lifecycle migration and
+actual signed iPhone MoltenVK rendering, scene lifecycle behaviour and
 full managed engine integration have not been demonstrated.
