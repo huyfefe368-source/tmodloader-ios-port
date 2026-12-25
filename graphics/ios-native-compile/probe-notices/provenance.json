@@ -1,0 +1,270 @@
+{
+  "purpose": "Notices for original RGB-only device diagnostic. No game, signatures, binaries, credentials or code. No claim of runtime readiness.",
+  "moltenvkExternalRevisionSource": "https://github.com/KhronosGroup/MoltenVK/tree/db66022459ffb663aa2b50f6b018bc2e124f5edf/ExternalRevisions",
+  "notes": [
+    "Original SDL2 sources are altered by the single-primary UIScene adapter; original SDL2 is not claimed as our own.",
+    "HIDAPI BSD alternative selected; stb MIT alternative selected.",
+    "Static MoltenVK prelinked archive inspected: SPIRV-Cross, SPIRV-Tools, cereal symbols confirmed. External dependency notices are included conservatively."
+  ],
+  "licenses": [
+    {
+      "filename": "project-MIT.txt",
+      "sha256": "1d292cee220af23dc32b0486be7b9ef0ecc7da1f9d6dc6a5b5a7eac36a50071e",
+      "size": 1268,
+      "source": "local original project LICENSE at dee18072464ceeb7c44b398bad7dc3327aa10edb",
+      "description": "Original project MIT (no game content)"
+    },
+    {
+      "filename": "project-SDL2-scene-zlib.txt",
+      "sha256": "72131baf2ce022447b1299c3a59625715f67ab96af13ef3bc08d178515719545",
+      "size": 864,
+      "source": "local original project graphics/ios-scene-adapter/LICENSE.txt at dee18072464ceeb7c44b398bad7dc3327aa10edb",
+      "description": "Original altered-SDL2 adapter zlib"
+    },
+    {
+      "filename": "FNA3D-zlib.txt",
+      "sha256": "d8ae9939c3f8e171c3b2b35b18f2853b5b18dc6ecc45d9a197d72112e33f3913",
+      "size": 1010,
+      "source": "FNA-XNA/FNA3D@a5b6c07b89fd48cf64e310d86f0be3108e76f21b verified dependency input: FNA3D/LICENSE (archive SHA256 e67c8db1274702609b92a9f8ca00e8d9bd5995cbdee3e255d7434d9521ffa3e1)",
+      "description": "FNA3D zlib"
+    },
+    {
+      "filename": "MojoShader-zlib.txt",
+      "sha256": "5e139ef3d494147172aedcc7cfcb6521a0099ca65e2f6468c8381837214ad7f4",
+      "size": 886,
+      "source": "icculus/mojoshader@5c5cf69f4737b394147095b7d97400c8c744e124 verified dependency input: FNA3D/MojoShader/LICENSE.txt (archive SHA256 7c174a99b9419f31f81a3510eefa3141bf96b7e4116fbe74969ec6d145aafa9e)",
+      "description": "MojoShader zlib"
+    },
+    {
+      "filename": "Vulkan-Headers-legacy-Apache-2.0.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358,
+      "source": "KhronosGroup/Vulkan-Headers@85470b32ad5d0d7d67fdf411b6e7b502c09c9c52 verified dependency input: FNA3D/Vulkan-Headers/LICENSE.txt (archive SHA256 a574cabbf572ed5534fd73550f054dc2546d095c36b73e7a30a59721cfea2194)",
+      "description": "FNA3D pinned Vulkan headers Apache-2.0"
+    },
+    {
+      "filename": "SDL2-zlib.txt",
+      "sha256": "97f35b302b361680ec1e891e95d2d52097bb95abff361434916d99dc1305f127",
+      "size": 884,
+      "source": "libsdl-org/SDL@5d249570393f7a37e037abf22cd6012a4cc56a71 verified dependency input: SDL2/LICENSE.txt (archive SHA256 10f1194f8d2e4a73ca1c7c553b3189d0b68ab9ef3544e8d2a268e4429456b373)",
+      "description": "SDL2 (altered by original single-scene adapter) zlib"
+    },
+    {
+      "filename": "SDL2-HIDAPI-BSD-3.txt",
+      "sha256": "30eb1bef29b46f8ba7ab8b416035dbd93cb034a45481dd97815b944284582cd2",
+      "size": 1534,
+      "source": "libsdl-org/SDL@5d249570393f7a37e037abf22cd6012a4cc56a71 verified dependency input: SDL2/src/hidapi/LICENSE-bsd.txt (archive SHA256 10f1194f8d2e4a73ca1c7c553b3189d0b68ab9ef3544e8d2a268e4429456b373)",
+      "description": "HIDAPI select BSD-3-Clause alternative"
+    },
+    {
+      "filename": "SDL2-HIDAPI-original.txt",
+      "sha256": "fb5436aa63d1b71a8dfbf74ecaf1a5b4e1ec4df7f80074d11fec99284f69ca5f",
+      "size": 264,
+      "source": "libsdl-org/SDL@5d249570393f7a37e037abf22cd6012a4cc56a71 verified dependency input: SDL2/src/hidapi/LICENSE-orig.txt (archive SHA256 10f1194f8d2e4a73ca1c7c553b3189d0b68ab9ef3544e8d2a268e4429456b373)",
+      "description": "HIDAPI original permissive option also retained"
+    },
+    {
+      "filename": "SDL2-yuv2rgb-BSD-3.txt",
+      "sha256": "f7d74004cc75778cae46c5f0139f244d67c07ef64cf51937e8272352197dcb18",
+      "size": 1480,
+      "source": "libsdl-org/SDL@5d249570393f7a37e037abf22cd6012a4cc56a71 verified dependency input: SDL2/src/video/yuv2rgb/LICENSE (archive SHA256 10f1194f8d2e4a73ca1c7c553b3189d0b68ab9ef3544e8d2a268e4429456b373)",
+      "description": "yuv2rgb BSD-3-Clause"
+    },
+    {
+      "filename": "MoltenVK-Apache-2.0.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358,
+      "source": "KhronosGroup/MoltenVK@db66022459ffb663aa2b50f6b018bc2e124f5edf verified dependency input: MoltenVK/LICENSE (archive SHA256 b5d947b1660e6e9fed40b9cd2387e160aaab9e80b775c0cef7e14059405178c1)",
+      "description": "Official public-release archive Apache-2.0"
+    },
+    {
+      "filename": "FNA3D-stb_image-MIT-or-Unlicense.txt",
+      "sha256": "7587efcca32db8f95bf5860dea6dfa4be410ee723e1964db3689c8ddf2a2e4a9",
+      "size": 2674,
+      "source": "FNA-XNA/FNA3D@a5b6c07b89fd48cf64e310d86f0be3108e76f21b exact header license block FNA3D/src/stb_image.h; pinned and locally verified archive SHA256 e67c8db1274702609b92a9f8ca00e8d9bd5995cbdee3e255d7434d9521ffa3e1",
+      "description": "stb_image (MIT selected), original dual-license notice"
+    },
+    {
+      "filename": "FNA3D-stb_image_write-MIT-or-Unlicense.txt",
+      "sha256": "7587efcca32db8f95bf5860dea6dfa4be410ee723e1964db3689c8ddf2a2e4a9",
+      "size": 2674,
+      "source": "FNA-XNA/FNA3D@a5b6c07b89fd48cf64e310d86f0be3108e76f21b exact header license block FNA3D/src/stb_image_write.h; pinned and locally verified archive SHA256 e67c8db1274702609b92a9f8ca00e8d9bd5995cbdee3e255d7434d9521ffa3e1",
+      "description": "stb_image_write (MIT selected), original dual-license notice"
+    },
+    {
+      "filename": "FNA3D-miniz-Unlicense.txt",
+      "sha256": "6a872e74952f8f332fc8eec087bf08ada61c4ef5cab5266de3a6dfb3e0ee309e",
+      "size": 1257,
+      "source": "FNA-XNA/FNA3D@a5b6c07b89fd48cf64e310d86f0be3108e76f21b exact header license block FNA3D/src/miniz.h; pinned and locally verified archive SHA256 e67c8db1274702609b92a9f8ca00e8d9bd5995cbdee3e255d7434d9521ffa3e1",
+      "description": "miniz Unlicense"
+    },
+    {
+      "filename": "MojoShader-SPIRV-header-Khronos-notice.txt",
+      "sha256": "104a54b13dbe029e072ff90d9121ebf3790051a22a686f08d5dc71d6c94457e0",
+      "size": 1381,
+      "source": "icculus/mojoshader@5c5cf69f4737b394147095b7d97400c8c744e124 exact header license block FNA3D/MojoShader/spirv/spirv.h; pinned and locally verified archive SHA256 7c174a99b9419f31f81a3510eefa3141bf96b7e4116fbe74969ec6d145aafa9e",
+      "description": "SPIR-V header Khronos permission notice"
+    },
+    {
+      "filename": "MojoShader-GLSL-header-Khronos-notice.txt",
+      "sha256": "e6fa4907fe38df2392c2196b50a8ea4664d802003d99ef44f948b87e1bc2b18a",
+      "size": 1377,
+      "source": "icculus/mojoshader@5c5cf69f4737b394147095b7d97400c8c744e124 exact header license block FNA3D/MojoShader/spirv/GLSL.std.450.h; pinned and locally verified archive SHA256 7c174a99b9419f31f81a3510eefa3141bf96b7e4116fbe74969ec6d145aafa9e",
+      "description": "SPIR-V GLSL header Khronos permission notice"
+    },
+    {
+      "filename": "SDL2-libm-SunPro-notice.txt",
+      "sha256": "565eff8b979411888b4fc163ba49daf7ad9beba47ee485942f032edcefd17948",
+      "size": 380,
+      "source": "libsdl-org/SDL@5d249570393f7a37e037abf22cd6012a4cc56a71 exact header license block SDL2/src/libm/e_sqrt.c; pinned and locally verified archive SHA256 10f1194f8d2e4a73ca1c7c553b3189d0b68ab9ef3544e8d2a268e4429456b373",
+      "description": "Sun Microsystems libm permission notice"
+    },
+    {
+      "filename": "SDL2-software-rotate-zlib.txt",
+      "sha256": "03d540a657f11249f5a1a92209efe03f7876fee272910e98ddc6664ecefe4b69",
+      "size": 1066,
+      "source": "libsdl-org/SDL@5d249570393f7a37e037abf22cd6012a4cc56a71 exact header license block SDL2/src/render/software/SDL_rotate.c; pinned and locally verified archive SHA256 10f1194f8d2e4a73ca1c7c553b3189d0b68ab9ef3544e8d2a268e4429456b373",
+      "description": "Original Andreas Schiffler permission notice"
+    },
+    {
+      "filename": "SDL2-qsort-zlib.txt",
+      "sha256": "3841982ebbf6579f1f473f7de0f173210b7c32d14808db97148ceb1114b9b534",
+      "size": 930,
+      "source": "libsdl-org/SDL@5d249570393f7a37e037abf22cd6012a4cc56a71 exact header license block SDL2/src/stdlib/SDL_qsort.c; pinned and locally verified archive SHA256 10f1194f8d2e4a73ca1c7c553b3189d0b68ab9ef3544e8d2a268e4429456b373",
+      "description": "Original Gareth McCaughan permission notice"
+    },
+    {
+      "filename": "SDL2-hidapi-iOS-zlib.txt",
+      "sha256": "a5c6505c55e97781a6e33d3d2fb72482054ec63ffab4f9c53508ae96845e75d2",
+      "size": 918,
+      "source": "libsdl-org/SDL@5d249570393f7a37e037abf22cd6012a4cc56a71 exact header license block SDL2/src/hidapi/ios/hid.m; pinned and locally verified archive SHA256 10f1194f8d2e4a73ca1c7c553b3189d0b68ab9ef3544e8d2a268e4429456b373",
+      "description": "Valve iOS HID driver attribution"
+    },
+    {
+      "filename": "SDL2-controller-list-zlib.txt",
+      "sha256": "7041d7326f6ed4875be06d12e8d9dc52e0670c1cdf356076bf52a0b178b9ae1c",
+      "size": 886,
+      "source": "libsdl-org/SDL@5d249570393f7a37e037abf22cd6012a4cc56a71 exact header license block SDL2/src/joystick/controller_list.h; pinned and locally verified archive SHA256 10f1194f8d2e4a73ca1c7c553b3189d0b68ab9ef3544e8d2a268e4429456b373",
+      "description": "Valve controller-list attribution"
+    },
+    {
+      "filename": "SDL2-khrplatform-MIT.txt",
+      "sha256": "438187dca092de4032c1a16524aa4c34c71a0f985a71251a675aad54e77ed561",
+      "size": 1147,
+      "source": "libsdl-org/SDL@5d249570393f7a37e037abf22cd6012a4cc56a71 exact header license block SDL2/src/video/khronos/KHR/khrplatform.h; pinned and locally verified archive SHA256 10f1194f8d2e4a73ca1c7c553b3189d0b68ab9ef3544e8d2a268e4429456b373",
+      "description": "Khronos header permission notice"
+    },
+    {
+      "filename": "SDL2-vk-platform-Apache-notice.txt",
+      "sha256": "97be707928ea461039f71cc7cc067a36a9f2adc7d56b849cd7310c646811c579",
+      "size": 700,
+      "source": "libsdl-org/SDL@5d249570393f7a37e037abf22cd6012a4cc56a71 exact header license block SDL2/src/video/khronos/vulkan/vk_sdk_platform.h; pinned and locally verified archive SHA256 10f1194f8d2e4a73ca1c7c553b3189d0b68ab9ef3544e8d2a268e4429456b373",
+      "description": "Khronos, Valve, LunarG Vulkan SDK header notice"
+    },
+    {
+      "filename": "MoltenVK-SPIRV-Cross-LICENSE.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358,
+      "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Cross/6c09849fe88c48eaed08413aa022aaa136a3a057/LICENSE",
+      "description": "MoltenVK pinned external dependency (attribution coverage; presence of notice alone does not establish linkage)"
+    },
+    {
+      "filename": "MoltenVK-SPIRV-Cross-LICENSES-Apache-2.0.txt",
+      "sha256": "44b0a56e80b41a1b0a6bd1292515e806539fd97b30be54c2719e6c763190ab57",
+      "size": 10343,
+      "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Cross/6c09849fe88c48eaed08413aa022aaa136a3a057/LICENSES/Apache-2.0.txt",
+      "description": "MoltenVK pinned external dependency (attribution coverage; presence of notice alone does not establish linkage)"
+    },
+    {
+      "filename": "MoltenVK-SPIRV-Cross-LICENSES-CC-BY-4.0.txt",
+      "sha256": "b89aeb7c2a164a0576786dd2a8b57f2fb628b23981f0a06bd77e2f99a9befa0f",
+      "size": 16814,
+      "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Cross/6c09849fe88c48eaed08413aa022aaa136a3a057/LICENSES/CC-BY-4.0.txt",
+      "description": "MoltenVK pinned external dependency (attribution coverage; presence of notice alone does not establish linkage)"
+    },
+    {
+      "filename": "MoltenVK-SPIRV-Cross-LICENSES-LicenseRef-KhronosFreeUse.txt",
+      "sha256": "fbeaca472f4f70e276dd1106ca5097435967a22ad6c1d8200aef7ad9f70aaf3f",
+      "size": 1305,
+      "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Cross/6c09849fe88c48eaed08413aa022aaa136a3a057/LICENSES/LicenseRef-KhronosFreeUse.txt",
+      "description": "MoltenVK pinned external dependency (attribution coverage; presence of notice alone does not establish linkage)"
+    },
+    {
+      "filename": "MoltenVK-SPIRV-Cross-LICENSES-MIT.txt",
+      "sha256": "8f25018489d6fe0dec34a352314c38dc146247b7de65735790f4398a92afa84b",
+      "size": 1108,
+      "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Cross/6c09849fe88c48eaed08413aa022aaa136a3a057/LICENSES/MIT.txt",
+      "description": "MoltenVK pinned external dependency (attribution coverage; presence of notice alone does not establish linkage)"
+    },
+    {
+      "filename": "MoltenVK-SPIRV-Tools-LICENSE.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358,
+      "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Tools/0d6fd73ca73830ccab5fa1f00ed5ed40124e2c55/LICENSE",
+      "description": "MoltenVK pinned external dependency (attribution coverage; presence of notice alone does not establish linkage)"
+    },
+    {
+      "filename": "MoltenVK-SPIRV-Headers-LICENSE.txt",
+      "sha256": "ea43b1de38a6f90c488800d66dec1ed671e68cda530266bc96951fb5b6307613",
+      "size": 23503,
+      "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Headers/29981f65241605e08b0ede4cfeb999fe3b723c6a/LICENSE",
+      "description": "MoltenVK pinned external dependency (attribution coverage; presence of notice alone does not establish linkage)"
+    },
+    {
+      "filename": "MoltenVK-SPIRV-Headers-LICENSES-CC-BY-4.0.txt",
+      "sha256": "d557539df68e771cc1eedcc91d13f70fca930e508d11eedcafa4b15db49e3744",
+      "size": 17023,
+      "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Headers/29981f65241605e08b0ede4cfeb999fe3b723c6a/LICENSES/CC-BY-4.0.txt",
+      "description": "MoltenVK pinned external dependency (attribution coverage; presence of notice alone does not establish linkage)"
+    },
+    {
+      "filename": "MoltenVK-SPIRV-Headers-LICENSES-MIT.txt",
+      "sha256": "6d7c9e9d7d12c8d3753bdb24417b84819ba4d6c2f025c37948113d86dc81eef9",
+      "size": 1087,
+      "source": "https://raw.githubusercontent.com/KhronosGroup/SPIRV-Headers/29981f65241605e08b0ede4cfeb999fe3b723c6a/LICENSES/MIT.txt",
+      "description": "MoltenVK pinned external dependency (attribution coverage; presence of notice alone does not establish linkage)"
+    },
+    {
+      "filename": "MoltenVK-cereal-LICENSE.txt",
+      "sha256": "58604a126af6a671ea390ee3d5b3e42228aa59b2858fb7af1d5b20b31739ccbb",
+      "size": 1542,
+      "source": "https://raw.githubusercontent.com/USCiLab/cereal/a56bad8bbb770ee266e930c95d37fff2a5be7fea/LICENSE",
+      "description": "MoltenVK pinned external dependency (attribution coverage; presence of notice alone does not establish linkage)"
+    },
+    {
+      "filename": "MoltenVK-Volk-LICENSE.md",
+      "sha256": "04a0693a84f19e53d281ca98bbb0c86ca77251ab13769c6168e6684feb9a1436",
+      "size": 1066,
+      "source": "https://raw.githubusercontent.com/zeux/volk/776893306c5d3b22b6185b5d4a258b81d94572bf/LICENSE.md",
+      "description": "MoltenVK pinned external dependency (attribution coverage; presence of notice alone does not establish linkage)"
+    },
+    {
+      "filename": "MoltenVK-Vulkan-Headers-LICENSE.md",
+      "sha256": "95ad366d23fadf701d355bc45fb8b82ae2d700239471d35d41286ac3b08ff903",
+      "size": 495,
+      "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Headers/e3b1eec08173d6b825cd3ac88c885a63b621504a/LICENSE.md",
+      "description": "MoltenVK pinned external dependency (attribution coverage; presence of notice alone does not establish linkage)"
+    },
+    {
+      "filename": "MoltenVK-Vulkan-Headers-LICENSES-Apache-2.0.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358,
+      "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Headers/e3b1eec08173d6b825cd3ac88c885a63b621504a/LICENSES/Apache-2.0.txt",
+      "description": "MoltenVK pinned external dependency (attribution coverage; presence of notice alone does not establish linkage)"
+    },
+    {
+      "filename": "MoltenVK-Vulkan-Headers-LICENSES-MIT.txt",
+      "sha256": "1ca3502222d967f3be5751c55f6b7ee735b5383909c3b501495f54b216dbf227",
+      "size": 1084,
+      "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Headers/e3b1eec08173d6b825cd3ac88c885a63b621504a/LICENSES/MIT.txt",
+      "description": "MoltenVK pinned external dependency (attribution coverage; presence of notice alone does not establish linkage)"
+    },
+    {
+      "filename": "MoltenVK-Vulkan-Tools-LICENSE.txt",
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "size": 11358,
+      "source": "https://raw.githubusercontent.com/KhronosGroup/Vulkan-Tools/8c66b352925cb771f793a4d3220b1321ae0febf1/LICENSE.txt",
+      "description": "MoltenVK pinned external dependency (attribution coverage; presence of notice alone does not establish linkage)"
+    }
+  ]
+}

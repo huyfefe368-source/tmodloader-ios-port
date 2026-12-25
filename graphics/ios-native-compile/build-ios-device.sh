@@ -68,6 +68,9 @@ case "${TMLI_BUILD_RENDERER_APP:-0}" in
   1) bundle_flag=ON ;;
   *) echo 'TMLI_BUILD_RENDERER_APP must be 0 or 1' >&2; exit 2 ;;
 esac
+if [[ -n "${TMLI_PROBE_PACKAGE_DIR:-}" && "$bundle_flag" != ON ]]; then
+    echo 'RGB package requires the renderer app bundle option.' >&2; exit 2
+fi
 app_id="${TMLI_PROBE_BUNDLE_ID:-org.tmli.lab.rgbprobe}"
 stage=configure-device
 cmake -S "$here" -B "$work/build" -G Ninja \
@@ -129,8 +132,8 @@ for line in lines:
     if not dep.startswith(("/System/Library/Frameworks/","/usr/lib/")):
         sys.exit("Unexpected non-public-system dylib: "+dep)
 PY_CHECK_DEPS
-# Log the final Mach-O hash only. Do not transfer/upload this binary or
-# third-party source into the source-only public repository.
+# Log the final Mach-O hash. Keep binary packages outside public Git
+# and upload only the explicit manual original diagnostic artifact.
 shasum -a 256 "$exe" | awk '{print $1}' > "$out/native-probe-sha256.txt"
 if [[ "$bundle_flag" == ON ]]; then
     stage=inspect-unsigned-application
@@ -141,7 +144,16 @@ if [[ "$bundle_flag" == ON ]]; then
     # Scene class must be inside the linked image, not just mentioned in plist.
     xcrun otool -ov "$exe" > "$work/objc-metadata.txt"
     grep -Fq 'TMLIUIKitSceneDelegate' "$work/objc-metadata.txt"
-    # By default only text evidence survives; never place bundle in CI logs/artifacts.
+    # By default only text evidence survives; the explicit package option
+    # makes a separate original-probe artifact, never a game or signed app.
+    if [[ -n "${TMLI_PROBE_PACKAGE_DIR:-}" ]]; then
+        stage=package-unsigned-original-probe
+        python3 "$here/package_rgb_probe.py" --bundle "$bundle" --dependencies "$work/deps" \
+            --out "$TMLI_PROBE_PACKAGE_DIR" --evidence "$out" --bundle-id "$app_id" \
+            --sha256 "$(cat "$out/native-probe-sha256.txt")" \
+            --source-commit "${TMLI_PROBE_SOURCE_COMMIT:-${GITHUB_SHA:-}}"  \
+            | tee "$out/native-probe-package.json"
+    fi
     if [[ -n "${TMLI_PROBE_APP_PARENT:-}" ]]; then
         python3 - "$root" "$out" "$bundle" "$TMLI_PROBE_APP_PARENT" <<'COPY_APP'
 from pathlib import Path
@@ -167,5 +179,8 @@ Terraria, managed engine/mods, launchReady: NOT VERIFIED.
 EOF
 if [[ "$bundle_flag" == ON ]]; then
     echo 'Unsigned RGB diagnostic app bundle: PASS (packaged only; no device launch).' >> "$out/STATUS.txt"
+fi
+if [[ -n "${TMLI_PROBE_PACKAGE_DIR:-}" ]]; then
+    echo 'Original unsigned IPA container: PASS (license texts and archive checks; requires normal Apple signing, not tested on iPhone).' >> "$out/STATUS.txt"
 fi
 cat "$out/STATUS.txt"

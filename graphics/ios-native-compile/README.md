@@ -133,7 +133,7 @@ full managed engine integration have not been demonstrated.
 `TMLI_BUILD_RENDERER_APP=1` builds the **same native SDL2main/FNA3D/MoltenVK
 executable** as a standard, pre-signing `TMLIRGBProbe.app`, with a UIKit
 single-scene Info.plist. It contains no game, audio, mods or JIT. The ordinary
-hosted job does NOT sign, upload the app, or launch it. Only its structure,
+hosted push job does NOT sign, upload the app, or launch it. Only its structure,
 linked image metadata, scene delegate presence, and SHA-256 are checked there.
 The 27 separate Swift simulator XCTest cases do not execute this app.
 
@@ -158,5 +158,37 @@ For a pre-signing local bundle without Xcode UI use the existing
 evidence and dependency options. `TMLI_PROBE_APP_PARENT` may name a second
 private absolute output directory *outside* source and public evidence. It saves
 the verified bundle there and refuses an existing target. If unset, no binary
-survives the temporary build. This route does not sign/install. Do not put
+survives the ordinary temporary build (unless the explicit diagnostic package option below is selected). This route does not sign/install. Do not put
 certificates, profiles, private game data or binary packages in the repo.
+
+### Manual original probe package (standard unsigned IPA, separate artifact)
+
+The normal source-only push still uploads **text evidence only**. In a manual
+Actions run select `package_native_rgb_probe: true` to build the same diagnostic
+and expose a separate short-lived `rgb-probe-arm64-unsigned-not-a-game` artifact
+after successful tests. The artifacts contain an unsigned
+`TMLIRGBProbe-unsigned.ipa`, README and SHA-256; no game, no private material,
+no provisioning, no certificate and no modified entitlements. Installation
+requires ordinary Apple development signing/provisioning. Do not interpret
+archive validation or a CI PASS as evidence of physical iOS rendering or JIT.
+This is not an App Store package or an install-ready game.
+
+The IPA is a conventional ZIP with the audited native executable, plist and
+full third-party notices inside `Payload/TMLIRGBProbe.app/`; only these
+explicitly permitted files are copied. `ThirdPartyNotices/PROVENANCE.json`
+records pinned dependencies, the altered SDL2 scene adapter, notice hashes,
+source commit and the unverified device gates. Licenses use exact text bytes
+from verified dependency archives plus exact pinned upstream license-only
+texts committed under `probe-notices/` with SHA-256 commitments in the
+reviewed provenance manifest. The package also cross-checks source-embedded
+notices and dependency licenses against the actual verified build inputs. Missing or mismatched
+notices cause packaging to fail. No arbitrary downloaded executable is used.
+The temporary package output is disjoint from source and text-only evidence.
+
+For a local package on an authorized Mac with the chosen toolchain, opt into
+`TMLI_PROBE_PACKAGE_DIR` (a fresh external absolute directory), provide the
+40-character source commit as `TMLI_PROBE_SOURCE_COMMIT`, and use
+`TMLI_BUILD_RENDERER_APP=1` in the existing build script. All exact license-only texts are already included as reviewed source
+documentation; no additional network fetch is needed at package time. For a
+signed device run use the ordinary Xcode workflow above, or arrange development
+signing with your own authorized Apple team.
