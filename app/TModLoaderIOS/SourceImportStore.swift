@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import Compression
 
 struct ImportedSource: Codable, Identifiable, Equatable, Sendable {
     let id: UUID
@@ -68,9 +69,10 @@ private struct ImportBudget: Sendable {
     }
 }
 
-/// Copies only explicit Files-picker selections. No app-container search,
-/// archive extraction, binary inspection or code execution. The original
-/// files are never moved or deleted.
+/// Ordinary import copies only explicit Files-picker selections; it never
+/// extracts archives. The separate explicit ZIP import extracts inert bytes
+/// into private staging. No app-container search or code execution, and
+/// original files are never moved or deleted.
 actor SourceImportStore {
     private let directoryOverride: URL?
     private let limits: ImportLimits
@@ -663,5 +665,548 @@ enum GameDataValidator {
             throw GameDataValidationError.integrityMismatch
         }
         return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+// SPDX-License-Identifier: MIT
+// Strict classic ZIP intake, using Apple's public raw-DEFLATE implementation.
+
+enum ArchiveImportError: LocalizedError, Equatable {
+    case unsupportedFormat, malformed, unsafeEntry, limit, integrity, cancelled, unreadable
+
+    var errorDescription: String? {
+        switch self {
+        case .unsupportedFormat: return "Chỉ hỗ trợ ZIP thường (lưu trữ/Deflate), không mật khẩu, không ZIP64 hoặc nhiều phần. RAR/7z chưa hỗ trợ."
+        case .malformed: return "Cấu trúc ZIP không hợp lệ hoặc không đầy đủ."
+        case .unsafeEntry: return "ZIP chứa đường dẫn, liên kết, gói hoặc tên mục không an toàn."
+        case .limit: return "ZIP vượt giới hạn dung lượng, độ nén, số mục hoặc độ sâu."
+        case .integrity: return "Dữ liệu giải nén không khớp dung lượng hoặc CRC."
+        case .cancelled: return "Đã hủy nhập ZIP; không tạo bản sao mới."
+        case .unreadable: return "Không thể đọc hoặc lưu bản sao ZIP cục bộ."
+        }
+    }
+}
+
+extension SourceImportStore {
+    /// Explicitly selected local Files-provider ZIP only. Never auto-selects,
+    /// executes input, searches another app, or modifies the original.
+    func importZip(_ source: URL, progress: Progress? = nil) throws -> ImportedSource {
+        do {
+            return try importCheckedZip(source, progress: progress)
+        } catch let error as ArchiveImportError {
+            throw error
+        } catch {
+            throw ArchiveImportError.unreadable
+        }
+    }
+
+    private func importCheckedZip(_ source: URL, progress: Progress?) throws -> ImportedSource {
+        progress?.totalUnitCount = 100
+        progress?.completedUnitCount = 0
+        try SafeZip.checkCancellation(progress)
+        guard limits.maximumSelections >= 1 else { throw ArchiveImportError.limit }
+        guard source.isFileURL, source.pathExtension.lowercased() == "zip" else {
+            throw ArchiveImportError.unsupportedFormat
+        }
+        let name = source.lastPathComponent
+        guard SafeZip.validName(name), (try? TransferEngine.safeName(name)) != nil else {
+            throw ArchiveImportError.unsafeEntry
+        }
+
+        let fm = FileManager.default
+        let directory = try root()
+        let id = UUID()
+        let identifier = id.uuidString.lowercased()
+        let staging = directory.appendingPathComponent(".partial-" + identifier, isDirectory: true)
+        let final = directory.appendingPathComponent(identifier, isDirectory: true)
+        try fm.createDirectory(at: staging, withIntermediateDirectories: false)
+        var committed = false
+        defer { if !committed { try? fm.removeItem(at: staging) } }
+
+        let snapshot = staging.appendingPathComponent(".zip-input")
+        let expanded = staging.appendingPathComponent(".zip-expanded", isDirectory: true)
+        let slot = staging.appendingPathComponent("items/1", isDirectory: true)
+        let compressedBytes = try SafeZip.coordinatedSnapshot(
+            source, at: snapshot, storageRoot: directory, limits: limits, progress: progress)
+        try SafeZip.checkCancellation(progress)
+        try fm.createDirectory(at: expanded, withIntermediateDirectories: false)
+        let summary = try SafeZip.extractSnapshot(
+            snapshot, compressedBytes: compressedBytes, to: expanded, limits: limits, progress: progress)
+        try SafeZip.checkCancellation(progress)
+
+        // Preserve one top-level folder as the selected folder. If the archive
+        // contains several root entries, keep them under one private wrapper.
+        // This matches the existing GameDataValidator's direct Content/wrapper
+        // workflow; it does not invent a missing Content layout.
+        try fm.createDirectory(at: slot, withIntermediateDirectories: true)
+        let top = try fm.contentsOfDirectory(at: expanded, includingPropertiesForKeys: nil)
+        if top.count == 1, let only = top.first,
+           try TransferEngine.fileType(only) == .typeDirectory {
+            try fm.moveItem(at: only, to: slot.appendingPathComponent(only.lastPathComponent))
+            try fm.removeItem(at: expanded)
+        } else {
+            try fm.moveItem(at: expanded, to: slot.appendingPathComponent("ZIP-source", isDirectory: true))
+        }
+        try fm.removeItem(at: snapshot)
+        let record = ImportedSource(id: id, importedAt: Date(), names: [name],
+                                    fileCount: summary.files, byteCount: summary.bytes)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(record).write(to: staging.appendingPathComponent("manifest.json"), options: .atomic)
+        try SafeZip.checkCancellation(progress)
+        try fm.moveItem(at: staging, to: final)
+        committed = true
+        progress?.completedUnitCount = 100
+        return record
+    }
+}
+
+private enum SafeZip {
+    private static let chunkSize = 65_536
+    private static let maximumCentralBytes: UInt64 = 32_000_000
+    private static let allowedFlags: UInt16 = 0x080e // deflate options, descriptor, UTF-8
+    private static let localSignature: UInt32 = 0x04034b50
+    private static let centralSignature: UInt32 = 0x02014b50
+    private static let endSignature: UInt32 = 0x06054b50
+    private static let descriptorSignature: UInt32 = 0x08074b50
+
+    private struct Row {
+        let components: [String]
+        let directory: Bool
+        let nameBytes: Data
+        let flags: UInt16
+        let method: UInt16
+        let crc: UInt32
+        let compressed: UInt64
+        let expanded: UInt64
+        let localOffset: UInt64
+        var dataOffset: UInt64 = 0
+        var localEnd: UInt64 = 0
+    }
+    private struct Node {
+        let path: String
+        let directory: Bool
+        var explicit: Bool
+    }
+    struct Summary {
+        let files: Int
+        let bytes: Int64
+    }
+
+    static func checkCancellation(_ progress: Progress?) throws {
+        if progress?.isCancelled == true || Task<Never, Never>.isCancelled {
+            throw ArchiveImportError.cancelled
+        }
+    }
+
+    static func validName(_ part: String) -> Bool {
+        guard !part.isEmpty, !part.hasPrefix("."), !part.hasSuffix("."),
+              part.utf8.count <= 255, !part.contains("/"), !part.contains("\\"),
+              !part.contains(":"), part == part.trimmingCharacters(in: .whitespacesAndNewlines),
+              !part.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else {
+            return false
+        }
+        // Preserve normal import package restrictions; archive files are inert
+        // (including ordinary desktop exe/dll siblings), never recursively opened.
+        return (try? TransferEngine.safeName(part)) != nil
+    }
+
+    private static func byteCount(_ url: URL) throws -> Int64 {
+        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+        guard attrs[.type] as? FileAttributeType == .typeRegular,
+              let size = (attrs[.size] as? NSNumber)?.int64Value, size >= 0 else {
+            throw ArchiveImportError.unsafeEntry
+        }
+        return size
+    }
+
+    static func coordinatedSnapshot(_ source: URL, at destination: URL, storageRoot: URL,
+                                    limits: ImportLimits, progress: Progress?) throws -> Int64 {
+        let scoped = source.startAccessingSecurityScopedResource()
+        defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+        var coordinationError: NSError?
+        var result: Result<Int64, Error>?
+        NSFileCoordinator(filePresenter: nil).coordinate(
+            readingItemAt: source, options: [], error: &coordinationError) { readable in
+            result = Result {
+                try snapshot(readable, at: destination, storageRoot: storageRoot,
+                             limits: limits, progress: progress)
+            }
+        }
+        if coordinationError != nil { throw ArchiveImportError.unreadable }
+        guard let result else { throw ArchiveImportError.unreadable }
+        return try result.get()
+    }
+
+    private static func snapshot(_ source: URL, at destination: URL, storageRoot: URL,
+                                 limits: ImportLimits, progress: Progress?) throws -> Int64 {
+        try checkCancellation(progress)
+        guard source.isFileURL, try TransferEngine.fileType(source) == .typeRegular,
+              !TransferEngine.isWithin(source, root: storageRoot),
+              !TransferEngine.isWithin(storageRoot, root: source) else {
+            throw ArchiveImportError.unsafeEntry
+        }
+        let expected = try byteCount(source)
+        guard expected <= limits.maximumBytes else { throw ArchiveImportError.limit }
+        guard expected >= 22 else { throw ArchiveImportError.malformed }
+        let fm = FileManager.default
+        guard fm.createFile(atPath: destination.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
+            throw ArchiveImportError.unreadable
+        }
+        let input = try FileHandle(forReadingFrom: source)
+        defer { try? input.close() }
+        let output = try FileHandle(forWritingTo: destination)
+        defer { try? output.close() }
+        var total: Int64 = 0
+        while let data = try input.read(upToCount: chunkSize), !data.isEmpty {
+            try checkCancellation(progress)
+            guard Int64(data.count) <= expected - total else { throw ArchiveImportError.limit }
+            try output.write(contentsOf: data)
+            total += Int64(data.count)
+            progress?.completedUnitCount = 20 * total / expected
+        }
+        guard total == expected, try byteCount(source) == expected else { throw ArchiveImportError.integrity }
+        try output.close()
+        guard try byteCount(destination) == expected else { throw ArchiveImportError.integrity }
+        return total
+    }
+
+    // All ZIP fields are little-endian. These readers are called only after
+    // exact-length reads or on guarded slices of the fixed-size end record.
+    private static func u16(_ data: Data, _ i: Int) -> UInt16 {
+        UInt16(data[i]) | (UInt16(data[i + 1]) << 8)
+    }
+    private static func u32(_ data: Data, _ i: Int) -> UInt32 {
+        UInt32(u16(data, i)) | (UInt32(u16(data, i + 2)) << 16)
+    }
+    private static func exact(_ handle: FileHandle, at offset: UInt64, count: Int,
+                              end: UInt64) throws -> Data {
+        guard count >= 0, offset <= end, UInt64(count) <= end - offset else {
+            throw ArchiveImportError.malformed
+        }
+        try handle.seek(toOffset: offset)
+        var data = Data()
+        while data.count < count {
+            guard let part = try handle.read(upToCount: count - data.count), !part.isEmpty else {
+                throw ArchiveImportError.malformed
+            }
+            data.append(part)
+        }
+        return data
+    }
+
+    /// Parse extra fields for bounded structure only; do not use metadata or
+    /// alternative path names. ZIP64/AES extensions are outside this subset.
+    private static func checkExtras(_ data: Data) throws {
+        var i = 0
+        while i < data.count {
+            guard data.count - i >= 4 else { throw ArchiveImportError.malformed }
+            let tag = u16(data, i)
+            let length = Int(u16(data, i + 2))
+            guard length <= data.count - i - 4 else { throw ArchiveImportError.malformed }
+            guard tag != 0x0001, tag != 0x9901 else { throw ArchiveImportError.unsupportedFormat }
+            i += 4 + length
+        }
+    }
+
+    private static func plan(_ handle: FileHandle, size: UInt64, limits: ImportLimits,
+                             progress: Progress?) throws -> ([Row], Int64) {
+        let tailLength = Int(min(size, 65_557))
+        guard tailLength >= 22 else { throw ArchiveImportError.malformed }
+        let tailOffset = size - UInt64(tailLength)
+        let tail = try exact(handle, at: tailOffset, count: tailLength, end: size)
+        var endIndex: Int?
+        for i in stride(from: tailLength - 22, through: 0, by: -1) {
+            if u32(tail, i) == endSignature, i + 22 + Int(u16(tail, i + 20)) == tailLength {
+                // A second plausible end record would be ambiguous.
+                guard endIndex == nil else { throw ArchiveImportError.malformed }
+                endIndex = i
+            }
+        }
+        guard let e = endIndex else { throw ArchiveImportError.malformed }
+        let entries = Int(u16(tail, e + 10))
+        guard u16(tail, e + 4) == 0, u16(tail, e + 6) == 0,
+              Int(u16(tail, e + 8)) == entries, entries != 65_535 else {
+            throw ArchiveImportError.unsupportedFormat
+        }
+        guard entries > 0, entries <= limits.maximumEntries else { throw ArchiveImportError.limit }
+        let cdSize = UInt64(u32(tail, e + 12))
+        let cdStart = UInt64(u32(tail, e + 16))
+        let cdEnd = tailOffset + UInt64(e)
+        guard cdSize != UInt64(UInt32.max), cdStart != UInt64(UInt32.max) else {
+            throw ArchiveImportError.unsupportedFormat
+        }
+        guard cdSize <= maximumCentralBytes, cdStart <= cdEnd, cdSize == cdEnd - cdStart else {
+            throw ArchiveImportError.malformed
+        }
+        var cursor = cdStart
+        var rows: [Row] = []
+        rows.reserveCapacity(entries)
+        var nodes: [String: Node] = [:]
+        var total: Int64 = 0
+        var files = 0
+        for _ in 0..<entries {
+            try checkCancellation(progress)
+            let h = try exact(handle, at: cursor, count: 46, end: cdEnd)
+            guard u32(h, 0) == centralSignature else { throw ArchiveImportError.malformed }
+            let flags = u16(h, 8), method = u16(h, 10)
+            guard u16(h, 6) <= 20, flags & ~allowedFlags == 0,
+                  method == 0 || method == 8, u16(h, 34) == 0 else {
+                throw ArchiveImportError.unsupportedFormat
+            }
+            let packed = UInt64(u32(h, 20)), unpacked = UInt64(u32(h, 24))
+            let local = UInt64(u32(h, 42))
+            guard packed != UInt64(UInt32.max), unpacked != UInt64(UInt32.max),
+                  local != UInt64(UInt32.max) else { throw ArchiveImportError.unsupportedFormat }
+            let nameLength = Int(u16(h, 28)), extraLength = Int(u16(h, 30))
+            let commentLength = Int(u16(h, 32))
+            let variableLength = nameLength + extraLength + commentLength
+            guard (1...4096).contains(nameLength) else { throw ArchiveImportError.unsafeEntry }
+            let variable = try exact(handle, at: cursor + 46, count: variableLength, end: cdEnd)
+            cursor += UInt64(46 + variableLength)
+            let rawName = Data(variable.prefix(nameLength))
+            try checkExtras(Data(variable.dropFirst(nameLength).prefix(extraLength)))
+            guard flags & 0x0800 != 0 || rawName.allSatisfy({ $0 < 128 }),
+                  let path = String(data: rawName, encoding: .utf8) else {
+                throw ArchiveImportError.unsupportedFormat
+            }
+            let external = u32(h, 38)
+            let mode = (external >> 16) & 0xf000
+            let directory = path.hasSuffix("/")
+            // Reject all recorded special node types, links and inconsistent
+            // directory/file attributes. Restore no permissions or metadata.
+            guard mode == 0 || mode == (directory ? 0x4000 : 0x8000),
+                  external & 0x400 == 0, directory || external & 0x10 == 0 else {
+                throw ArchiveImportError.unsafeEntry
+            }
+            let cleanPath = directory ? String(path.dropLast()) : path
+            let parts = cleanPath.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+            guard !parts.isEmpty, parts.allSatisfy(validName) else { throw ArchiveImportError.unsafeEntry }
+            guard parts.count <= limits.maximumDepth else { throw ArchiveImportError.limit }
+            let crc = u32(h, 16)
+            if directory {
+                guard packed == 0, unpacked == 0, crc == 0, method == 0 else {
+                    throw ArchiveImportError.unsupportedFormat
+                }
+            } else {
+                guard packed <= size, unpacked <= UInt64(max(0, limits.maximumBytes - total)) else {
+                    throw ArchiveImportError.limit
+                }
+                guard method != 0 || packed == unpacked else { throw ArchiveImportError.malformed }
+                // Reject exceptionally dense large entries as well as the
+                // absolute bound; common game/media assets remain eligible.
+                guard unpacked <= 4_194_304 || unpacked <= max(1, packed) * 200 else {
+                    throw ArchiveImportError.limit
+                }
+                total += Int64(unpacked)
+                files += 1
+            }
+            // Register every implicit parent directory, not only ZIP entries.
+            // Paths are never collapsed, and case/Unicode-equivalent aliases
+            // and file/directory conflicts are rejected before any extraction.
+            for depth in 1...parts.count {
+                let prefix = parts.prefix(depth).joined(separator: "/")
+                let key = prefix.precomposedStringWithCanonicalMapping.folding(
+                    options: [.caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+                let last = depth == parts.count
+                let dir = !last || directory
+                if var old = nodes[key] {
+                    guard old.path.utf8.elementsEqual(prefix.utf8), old.directory == dir,
+                          !(last && old.explicit) else { throw ArchiveImportError.unsafeEntry }
+                    if last { old.explicit = true; nodes[key] = old }
+                } else {
+                    guard nodes.count < limits.maximumEntries else { throw ArchiveImportError.limit }
+                    nodes[key] = Node(path: prefix, directory: dir, explicit: last)
+                }
+            }
+            rows.append(Row(components: parts, directory: directory, nameBytes: rawName,
+                            flags: flags, method: method, crc: crc, compressed: packed,
+                            expanded: unpacked, localOffset: local))
+        }
+        guard cursor == cdEnd, files > 0 else { throw ArchiveImportError.malformed }
+
+        // Independently validate every local header and optional classic
+        // descriptor. Sorted physical ranges must cover exactly the local
+        // records, with no overlaps, prepended executable, or unexplained gap.
+        rows.sort { $0.localOffset < $1.localOffset }
+        cursor = 0
+        for index in rows.indices {
+            try checkCancellation(progress)
+            var r = rows[index]
+            guard r.localOffset == cursor else { throw ArchiveImportError.malformed }
+            let h = try exact(handle, at: cursor, count: 30, end: cdStart)
+            guard u32(h, 0) == localSignature, u16(h, 4) <= 20,
+                  u16(h, 6) == r.flags, u16(h, 8) == r.method else {
+                throw ArchiveImportError.malformed
+            }
+            let n = Int(u16(h, 26)), x = Int(u16(h, 28))
+            guard n == r.nameBytes.count else { throw ArchiveImportError.malformed }
+            let v = try exact(handle, at: cursor + 30, count: n + x, end: cdStart)
+            guard Data(v.prefix(n)) == r.nameBytes else { throw ArchiveImportError.malformed }
+            try checkExtras(Data(v.dropFirst(n)))
+            let hasDescriptor = r.flags & 0x0008 != 0
+            let localCRC = u32(h, 14), localPacked = UInt64(u32(h, 18))
+            let localExpanded = UInt64(u32(h, 22))
+            if hasDescriptor {
+                guard (localCRC == 0 || localCRC == r.crc),
+                      (localPacked == 0 || localPacked == r.compressed),
+                      (localExpanded == 0 || localExpanded == r.expanded) else {
+                    throw ArchiveImportError.malformed
+                }
+            } else {
+                guard localCRC == r.crc, localPacked == r.compressed,
+                      localExpanded == r.expanded else { throw ArchiveImportError.malformed }
+            }
+            r.dataOffset = cursor + UInt64(30 + n + x)
+            guard r.dataOffset <= cdStart, r.compressed <= cdStart - r.dataOffset else {
+                throw ArchiveImportError.malformed
+            }
+            r.localEnd = r.dataOffset + r.compressed
+            let next = index + 1 < rows.count ? rows[index + 1].localOffset : cdStart
+            guard r.localEnd <= next else { throw ArchiveImportError.malformed }
+            if hasDescriptor {
+                let length = next - r.localEnd
+                guard length == 12 || length == 16 else { throw ArchiveImportError.malformed }
+                let d = try exact(handle, at: r.localEnd, count: Int(length), end: cdStart)
+                let start = length == 16 ? 4 : 0
+                guard length == 12 || u32(d, 0) == descriptorSignature,
+                      u32(d, start) == r.crc, UInt64(u32(d, start + 4)) == r.compressed,
+                      UInt64(u32(d, start + 8)) == r.expanded else {
+                    throw ArchiveImportError.malformed
+                }
+                r.localEnd = next
+            }
+            guard r.localEnd == next else { throw ArchiveImportError.malformed }
+            rows[index] = r
+            cursor = r.localEnd
+        }
+        guard cursor == cdStart else { throw ArchiveImportError.malformed }
+        return (rows, total)
+    }
+
+    static func extractSnapshot(_ url: URL, compressedBytes: Int64, to root: URL,
+                                limits: ImportLimits, progress: Progress?) throws -> Summary {
+        guard compressedBytes > 0, compressedBytes <= limits.maximumBytes,
+              try byteCount(url) == compressedBytes else { throw ArchiveImportError.limit }
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        let (rows, declaredTotal) = try plan(handle, size: UInt64(compressedBytes),
+                                             limits: limits, progress: progress)
+        let fm = FileManager.default
+        var total: Int64 = 0
+        var files = 0
+        for row in rows {
+            try checkCancellation(progress)
+            let destination = row.components.reduce(root) { $0.appendingPathComponent($1) }
+            guard TransferEngine.isWithin(destination, root: root) else {
+                throw ArchiveImportError.unsafeEntry
+            }
+            if row.directory {
+                try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+                continue
+            }
+            try fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            guard !fm.fileExists(atPath: destination.path),
+                  fm.createFile(atPath: destination.path, contents: nil,
+                                attributes: [.posixPermissions: 0o600]) else {
+                throw ArchiveImportError.unsafeEntry
+            }
+            let out = try FileHandle(forWritingTo: destination)
+            defer { try? out.close() }
+            var crc: UInt32 = 0xffffffff
+            var written: UInt64 = 0
+            func consume(_ data: Data) throws {
+                try checkCancellation(progress)
+                let n = UInt64(data.count)
+                guard n <= row.expanded - written, Int64(data.count) <= limits.maximumBytes - total else {
+                    throw ArchiveImportError.limit
+                }
+                crc = crcUpdate(crc, data)
+                try out.write(contentsOf: data)
+                written += n
+                total += Int64(data.count)
+                progress?.completedUnitCount = 20 + 79 * total / max(1, declaredTotal)
+            }
+            if row.method == 0 {
+                var offset = row.dataOffset
+                var left = row.compressed
+                while left > 0 {
+                    try checkCancellation(progress)
+                    let n = Int(min(left, UInt64(chunkSize)))
+                    let data = try exact(handle, at: offset, count: n, end: row.dataOffset + row.compressed)
+                    try consume(data)
+                    offset += UInt64(n)
+                    left -= UInt64(n)
+                }
+            } else {
+                try inflate(handle, row: row, progress: progress, consume: consume)
+            }
+            guard written == row.expanded, ~crc == row.crc else { throw ArchiveImportError.integrity }
+            try out.close()
+            guard try byteCount(destination) == Int64(written) else { throw ArchiveImportError.integrity }
+            files += 1
+        }
+        guard total == declaredTotal, files > 0 else { throw ArchiveImportError.integrity }
+        return Summary(files: files, bytes: total)
+    }
+
+    // Apple's public Compression API uses raw RFC 1951 DEFLATE for
+    // COMPRESSION_ZLIB. Bound every emitted chunk and require exact end of
+    // compressed input, output size and CRC. Never decode in one giant buffer.
+    private static func inflate(_ handle: FileHandle, row: Row, progress: Progress?,
+                                consume: (Data) throws -> Void) throws {
+        let input = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
+        let output = UnsafeMutablePointer<UInt8>.allocate(capacity: chunkSize)
+        defer { input.deallocate(); output.deallocate() }
+        var stream = compression_stream(dst_ptr: output, dst_size: chunkSize,
+                                        src_ptr: UnsafePointer(input), src_size: 0, state: nil)
+        guard compression_stream_init(&stream, COMPRESSION_STREAM_DECODE, COMPRESSION_ZLIB)
+                == COMPRESSION_STATUS_OK else { throw ArchiveImportError.malformed }
+        defer { compression_stream_destroy(&stream) }
+        stream.src_ptr = UnsafePointer(input)
+        stream.src_size = 0
+
+        var left = row.compressed
+        var offset = row.dataOffset
+        while true {
+            try checkCancellation(progress)
+            if stream.src_size == 0, left > 0 {
+                let n = Int(min(left, UInt64(chunkSize)))
+                let bytes = try exact(handle, at: offset, count: n, end: row.dataOffset + row.compressed)
+                bytes.copyBytes(to: input, count: n)
+                stream.src_ptr = UnsafePointer(input)
+                stream.src_size = n
+                left -= UInt64(n)
+                offset += UInt64(n)
+            }
+            let before = stream.src_size
+            stream.dst_ptr = output
+            stream.dst_size = chunkSize
+            let flags: Int32 = left == 0 ? Int32(COMPRESSION_STREAM_FINALIZE.rawValue) : 0
+            let status = compression_stream_process(&stream, flags)
+            let emitted = chunkSize - stream.dst_size
+            guard emitted >= 0, emitted <= chunkSize else { throw ArchiveImportError.integrity }
+            if emitted > 0 { try consume(Data(bytes: output, count: emitted)) }
+            if status == COMPRESSION_STATUS_END {
+                guard left == 0, stream.src_size == 0 else { throw ArchiveImportError.integrity }
+                return
+            }
+            guard status == COMPRESSION_STATUS_OK, emitted > 0 || stream.src_size < before else {
+                throw ArchiveImportError.integrity
+            }
+        }
+    }
+
+    private static let crcTable: [UInt32] = (0..<256).map { value in
+        var c = UInt32(value)
+        for _ in 0..<8 {
+            c = (c & 1) != 0 ? (c >> 1) ^ 0xedb88320 : c >> 1
+        }
+        return c
+    }
+    private static func crcUpdate(_ prior: UInt32, _ data: Data) -> UInt32 {
+        var c = prior
+        for byte in data { c = (c >> 8) ^ crcTable[Int((c ^ UInt32(byte)) & 255)] }
+        return c
     }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using TmlIos.ManagedBoundary;
 #if TML_X64_SIMULATOR
 using System.Reflection.Emit;
 #endif
@@ -16,6 +17,7 @@ public static class DeviceReport
         // This checks ordinary pre-existing managed code, not a JIT.
         int[] values = { Arithmetic(2), Arithmetic(-4), Arithmetic(0) };
         bool arithmeticOk = values.SequenceEqual(new[] { 13, -5, 7 });
+        string boundary = InspectManagedBoundary();
 
 #if TML_X64_SIMULATOR
         string target = "Intel iOS simulator build";
@@ -55,6 +57,8 @@ public static class DeviceReport
             "Ordinary managed arithmetic: " + (arithmeticOk ? "PASS" : "FAIL") +
                 " (" + string.Join(", ", values) + ")",
             "The ordinary arithmetic is NOT evidence of JIT.",
+            "Ordinary static managed assembly + public native callback: " + boundary,
+            "This is not dynamic mod loading, FNA, or native JIT.",
             "",
             "Generated arithmetic probe: " + dynamicProbe,
             "",
@@ -65,6 +69,33 @@ public static class DeviceReport
     }
 
     private static int Arithmetic(int x) => 3 * x + 7;
+
+    // Public CoreFoundation function, normal C ABI/double return. This does
+    // not request executable memory, special capabilities or private APIs.
+    [DllImport(ObjCRuntime.Constants.CoreFoundationLibrary,
+        EntryPoint = "CFAbsoluteTimeGetCurrent", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double CFAbsoluteTimeGetCurrent();
+
+    private static string InspectManagedBoundary()
+    {
+        try
+        {
+            bool separate = typeof(ManagedBoundaryProbe).Assembly != typeof(DeviceReport).Assembly;
+            var epoch = new DateTimeOffset(2001, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            double expected = (DateTimeOffset.UtcNow - epoch).TotalSeconds;
+            // The managed library calls back into this iOS host, which invokes
+            // the documented Apple framework API via ordinary P/Invoke.
+            var result = ManagedBoundaryProbe.Exchange(CFAbsoluteTimeGetCurrent, expected);
+            return (separate && result.Passed ? "PASS" : "FAIL") +
+                $"; distinct assembly={separate}; items={result.Items}; bytes={result.Bytes}" +
+                $"; checksum={result.Checksum}; stream={result.RoundTripMatches}" +
+                $"; CoreFoundation clock={result.ClockMatches}";
+        }
+        catch (Exception ex)
+        {
+            return "FAIL (" + ex.GetType().Name + ")";
+        }
+    }
 
 #if TML_X64_SIMULATOR
     private static string ProbeIntelSimulator()

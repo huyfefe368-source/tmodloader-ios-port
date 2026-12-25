@@ -10,7 +10,10 @@ final class ImportViewModel: ObservableObject {
     @Published private(set) var feedback: String?
     @Published private(set) var inspection: GameDataInspection?
     @Published private(set) var inspectionFeedback: String?
+    @Published private(set) var isImportingArchive = false
+    @Published private(set) var archiveCancellationRequested = false
 
+    private var archiveProgress: Progress?
     private let store: SourceImportStore
     let status: PortStatus
 
@@ -97,6 +100,62 @@ final class ImportViewModel: ObservableObject {
         }
     }
 
+    // Extraction is a separate, explicit Files-picker action. Never interpret
+    // a normal file import as an instruction to unpack or execute an archive.
+    func importArchive(_ urls: [URL]) async {
+        guard !isBusy else { return }
+        guard urls.count == 1, let source = urls.first,
+              source.isFileURL, source.pathExtension.lowercased() == "zip" else {
+            feedback = "Chọn đúng một tệp ZIP của anh trong Tệp."
+            return
+        }
+        isBusy = true
+        isImportingArchive = true
+        archiveCancellationRequested = false
+        let progress = Progress(totalUnitCount: 100)
+        progress.isCancellable = true
+        archiveProgress = progress
+        feedback = "Đang đọc, kiểm tra và nhập dữ liệu ZIP…"
+        defer {
+            archiveProgress = nil
+            archiveCancellationRequested = false
+            isImportingArchive = false
+            isBusy = false
+        }
+        do {
+            let record = try await store.importZip(source, progress: progress)
+            // Atomic import has committed. Cancellation no longer promises to
+            // undo it; selecting that finished copy is a separate operation.
+            archiveProgress = nil
+            isImportingArchive = false
+            records.insert(record, at: 0)
+            do {
+                try await store.selectImport(id: record.id)
+                selectedImportID = record.id
+                clearInspection()
+                feedback = "Đã nhập \(record.fileCount) tệp từ ZIP và chọn bản sao này. Chưa xác minh khả năng chơi."
+            } catch {
+                feedback = "Đã nhập ZIP, nhưng chưa lưu được lựa chọn nguồn. Anh có thể chọn bản sao bên dưới."
+            }
+        } catch {
+            if progress.isCancelled || error is CancellationError {
+                feedback = "Đã hủy nhập ZIP. Nguồn đã chọn trước đó không thay đổi."
+            } else {
+                feedback = (error as? ArchiveImportError)?.errorDescription ??
+                    (error as? SourceImportError)?.errorDescription ??
+                    "Không thể nhập dữ liệu ZIP. Kiểm tra định dạng và dung lượng trống."
+            }
+        }
+    }
+
+    func cancelArchiveImport() {
+        guard let progress = archiveProgress, isImportingArchive,
+              !archiveCancellationRequested else { return }
+        archiveCancellationRequested = true
+        feedback = "Đang hủy nhập ZIP…"
+        progress.cancel()
+    }
+
     func select(_ record: ImportedSource) async {
         guard !isBusy, records.contains(where: { $0.id == record.id }) else { return }
         isBusy = true
@@ -174,12 +233,26 @@ final class ImportViewModel: ObservableObject {
     }
 }
 
+private enum SourcePickerMode: Equatable {
+    case folder, files, zip
+
+    var contentTypes: [UTType] {
+        switch self {
+        case .folder: return [.folder]
+        case .files: return [.data]
+        case .zip: return [.zip]
+        }
+    }
+
+    var allowsMultipleSelection: Bool { self == .files }
+}
+
 @MainActor
 struct ContentView: View {
     @StateObject private var model = ImportViewModel()
     @State private var ownsFiles = false
     @State private var showPicker = false
-    @State private var selectFolder = false
+    @State private var pickerMode: SourcePickerMode = .files
     @State private var selectedForDeletion: ImportedSource?
     @State private var confirmDeletion = false
 
@@ -275,33 +348,54 @@ struct ContentView: View {
 
                 Section("Nhập nguồn từ Drive hoặc Tệp") {
                     Toggle("Tôi có quyền sử dụng các tệp này", isOn: $ownsFiles)
+                        .disabled(model.isBusy)
                     Button {
-                        selectFolder = true
+                        pickerMode = .folder
                         showPicker = true
                     } label: {
                         Label("Chọn thư mục trong Tệp", systemImage: "folder.badge.plus")
                     }
                     .disabled(!ownsFiles || model.isBusy)
                     Button {
-                        selectFolder = false
+                        pickerMode = .files
                         showPicker = true
                     } label: {
                         Label("Chọn một hoặc nhiều tệp", systemImage: "doc.badge.plus")
                     }
                     .disabled(!ownsFiles || model.isBusy)
 
+                    Button {
+                        pickerMode = .zip
+                        showPicker = true
+                    } label: {
+                        Label("Chọn ZIP để nhập dữ liệu", systemImage: "doc.zipper")
+                    }
+                    .disabled(!ownsFiles || model.isBusy)
+                    .accessibilityHint("Chỉ chọn một ZIP dữ liệu có quyền sử dụng; không khởi chạy mã")
+
                     Text("Nếu Drive xuất hiện trong Vị trí của ứng dụng Tệp, anh chọn thư mục cá nhân đã có quyền sử dụng. Nếu nhà cung cấp không cho chọn cả thư mục, chọn nhiều tệp riêng lẻ trong Tệp. Launcher không nhận hoặc lưu link Drive.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    Text("Chỉ sao chép mục anh chủ động chọn vào vùng lưu trữ riêng của ứng dụng. Không truy cập tệp của app khác, không nhập IPA/gói app, không giải nén hay chạy tệp nén. Tệp ẩn bên trong thư mục được bỏ qua.")
+                    Text("Chỉ nhập mục anh chủ động chọn vào vùng lưu trữ riêng của ứng dụng. Không truy cập tệp app khác, nhập IPA/gói app hay chạy mã. Tệp ẩn trong thư mục thường được bỏ qua. Chọn tệp thông thường chỉ sao chép, không giải nén.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    Text("Mỗi lượt tối đa 20 mục chọn, 20.000 tệp/thư mục và 1 GB.")
+                    Text("Dùng nút ZIP riêng để nhập dữ liệu từ một ZIP cá nhân (tối đa 1 GB cả trước và sau khi giải nén, 20.000 mục). Không hỗ trợ RAR, 7z, ZIP64 hoặc ZIP có mật khẩu. Tệp ZIP gốc không thay đổi; dữ liệu nhập không mở khóa Chơi.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text("Sao chép thông thường: tối đa 20 mục chọn, 20.000 tệp/thư mục và 1 GB.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                     if model.isBusy {
                         ProgressView()
-                            .accessibilityLabel("Đang xử lý bản sao cục bộ")
+                            .accessibilityLabel(model.isImportingArchive ?
+                                "Đang xử lý ZIP" : "Đang xử lý bản sao cục bộ")
+                    }
+                    if model.isImportingArchive {
+                        Button(model.archiveCancellationRequested ? "Đang hủy…" : "Hủy nhập ZIP",
+                               role: .cancel) {
+                            model.cancelArchiveImport()
+                        }
+                        .disabled(model.archiveCancellationRequested)
                     }
                     if let feedback = model.feedback {
                         Text(feedback)
@@ -365,14 +459,19 @@ struct ContentView: View {
             .task { await model.reload() }
             .fileImporter(
                 isPresented: $showPicker,
-                allowedContentTypes: selectFolder ? [.folder] : [.data],
-                allowsMultipleSelection: !selectFolder
+                allowedContentTypes: pickerMode.contentTypes,
+                allowsMultipleSelection: pickerMode.allowsMultipleSelection
             ) { result in
+                let mode = pickerMode
                 Task { @MainActor in
                     switch result {
                     case .success(let urls):
                         guard ownsFiles else { return }
-                        await model.importItems(urls)
+                        if mode == .zip {
+                            await model.importArchive(urls)
+                        } else {
+                            await model.importItems(urls)
+                        }
                     case .failure(let error):
                         model.pickerFailed(error)
                     }

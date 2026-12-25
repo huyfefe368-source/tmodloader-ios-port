@@ -1,0 +1,11 @@
+<!-- SPDX-License-Identifier: MIT --><Project>
+  <!-- Read assembly metadata only. This task does not load or execute the game. -->
+  <Target Name="VerifyIdentity">
+    <Error Condition="'$(InputFile)' == '' or '$(ExpectedVersion)' == ''" Text="Owned input and expected version required." />
+    <GetAssemblyIdentity AssemblyFiles="$(InputFile)">
+      <Output TaskParameter="Assemblies" ItemName="_OwnedIdentity" />
+    </GetAssemblyIdentity>
+    <Error Condition="'@(_OwnedIdentity)' == ''" Text="No managed assembly identity found." />
+    <Error Condition="'%(_OwnedIdentity.Version)' != '$(ExpectedVersion)'" Text="Wrong managed assembly version." />
+  </Target>
+</Project>

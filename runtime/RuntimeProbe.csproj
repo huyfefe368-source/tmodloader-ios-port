@@ -7,6 +7,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="DeviceProbe/**/*.cs" />
+    <Compile Remove="DeviceProbe/**/*.cs;ManagedBoundary/**/*.cs;ManagedBoundary.HostTest/**/*.cs" />
   </ItemGroup>
 </Project>

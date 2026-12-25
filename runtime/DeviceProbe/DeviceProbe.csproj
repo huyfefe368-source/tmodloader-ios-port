@@ -23,4 +23,7 @@
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'iossimulator-arm64'">
     <DefineConstants>$(DefineConstants);TML_ARM64_SIMULATOR</DefineConstants>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../ManagedBoundary/ManagedBoundary.csproj" />
+  </ItemGroup>
 </Project>

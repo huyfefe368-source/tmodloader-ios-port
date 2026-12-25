@@ -62,3 +62,28 @@ and [Apple scene migration guidance](https://developer.apple.com/documentation/t
 Original project source and manifest prepared. The current Linux cloud host
 does not have the .NET SDK, iOS workload or Xcode. Actual compilation, signing,
 simulator launch and physical-device launch are unverified.
+
+## Ordinary managed assembly and native ABI boundary (not a runtime loader)
+
+The app references a separate original `ManagedBoundary` class library at
+build time. It exercises one callback across that assembly boundary and an exact
+24-byte in-memory stream roundtrip with four primitive values. The iOS host
+implements that callback with the public Apple
+[CFAbsoluteTimeGetCurrent](https://developer.apple.com/documentation/corefoundation/cfabsolutetimegetcurrent%28%29)
+function, via ordinary P/Invoke using Microsoft's documented
+[CoreFoundation library constant](https://learn.microsoft.com/dotnet/api/objcruntime.constants.corefoundationlibrary).
+It compares the C function's returned time with managed UTC using the same epoch
+and displays the compare result, not the actual clock. It must report a distinct
+assembly, 4 items, 24 bytes, checksum 3087, stream True and clock True. This is
+a prerequisite smoke for static managed dependency calls and a native ABI
+boundary, not proof of FNA linkage, actual Terraria, native JIT, arbitrary
+assembly loading, runtime hooks, or game saves.
+
+With a .NET 10 SDK, the host-only fixture can be tested independently:
+```sh
+dotnet run --project runtime/ManagedBoundary.HostTest/ManagedBoundary.HostTest.csproj -c Release
+```
+The host uses a synthetic callback and rejects invalid callback values; it
+does not test the Apple function. The optional CI compile step runs this host
+harness on the same runner, then compiles simulator/device targets.
+Only an authorized physical iPhone launch establishes device execution.

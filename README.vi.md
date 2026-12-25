@@ -9,6 +9,13 @@
 
 Terraria gốc mới nhất là 1.4.6.2. tModLoader stable vẫn dựa trên 1.4.4.9; nhóm upstream đang phát triển [1.4.5/1.4.6](https://github.com/tModLoader/tModLoader/issues/5607). Bản stable chỉ là mốc tương thích ban đầu.
 
+## Tiến triển kỹ thuật
+
+- Launcher nhập thư mục hoặc ZIP cá nhân, kiểm tra dữ liệu cục bộ; chưa hỗ trợ RAR.
+- [Renderer FNA3D](graphics/native-render-probe/README.md) đã xuất khung hình Vulkan thật và đọc 3 điểm ảnh đúng trên Linux; chưa xác minh iOS/MoltenVK.
+- [Công cụ build desktop riêng](research/owned-desktop-build.md) dùng file game do chủ sở hữu cung cấp; chưa chạy build game thực tế.
+- Kiểm thử giao tiếp giữa các assembly .NET và API native công khai, không chứng minh JIT.
+
 ## Các bước còn phải vượt qua
 
 1. Build app iOS và kiểm thử mô-đun cảm ứng, runtime trên máy phát triển.

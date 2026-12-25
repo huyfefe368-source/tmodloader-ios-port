@@ -23,6 +23,8 @@ fi
 } | tee "$out/environment.txt"
 dotnet workload install ios --version 10.0.405.1 2>&1 | tee "$out/workload-install.log"
 dotnet workload --info | tee "$out/workload-info.txt"
+# Portable static assembly/callback harness; no iOS device execution.
+dotnet run --project "$root/runtime/ManagedBoundary.HostTest/ManagedBoundary.HostTest.csproj" -c Release 2>&1 | tee "$out/managed-boundary-host.log"
 dotnet build "$root/runtime/DeviceProbe/DeviceProbe.csproj" -c Release \
     -r iossimulator-arm64 -p:EnableCodeSigning=false 2>&1 | tee "$out/build.log"
 # Bound product discovery to this project and simulator RID (never select device output).
@@ -46,10 +48,12 @@ echo "Optional managed diagnostic simulator compile: PASS. Physical native JIT, 
 
 # Compile the ordinary managed device target separately. No installable package.
 device_out="$out/device"
-device_src="$selection/device-src"
-mkdir -p "$device_out" "$device_src"
+device_src="$selection/runtime/DeviceProbe"
+boundary_src="$selection/runtime/ManagedBoundary"
+mkdir -p "$device_out" "$device_src" "$boundary_src"
 printf '%s\n' 'Managed ios-arm64 device-target compile: NOT VERIFIED; inspect build log.' > "$device_out/STATUS.txt"
 cp "$root/runtime/DeviceProbe/"{DeviceProbe.csproj,Program.cs,DeviceReport.cs,Info.plist} "$device_src/"
+cp "$root/runtime/ManagedBoundary/"{ManagedBoundary.csproj,ManagedBoundaryProbe.cs} "$boundary_src/"
 xcrun --sdk iphoneos --show-sdk-version | tee "$device_out/sdk.txt"
 dotnet build "$device_src/DeviceProbe.csproj" -c Release -r ios-arm64 \
   -p:EnableCodeSigning=false -p:BuildIpa=false -p:ArchiveOnBuild=false \
@@ -69,6 +73,6 @@ xcrun lipo -archs "$exe" | tee "$device_out/architectures.txt"
 [[ "$(cat "$device_out/architectures.txt")" == arm64 ]]
 xcrun otool -arch arm64 -l "$exe" > "$device_out/load-commands.txt"
 awk '$1=="cmd"{v=($2=="LC_BUILD_VERSION")} v&&$1=="platform"{n++;if($2!="2"&&toupper($2)!="IOS")bad=1;v=0} END{exit !(n==1&&!bad)}' "$device_out/load-commands.txt"
-[[ -z "$(find "$device_src" \( -name '*.ipa' -o -name '*.xcarchive' \) -print -quit)" ]]
+[[ -z "$(find "$selection/runtime" \( -name '*.ipa' -o -name '*.xcarchive' \) -print -quit)" ]]
 shasum -a 256 "$exe" | awk '{print $1}' > "$device_out/executable.sha256"
 printf '%s\n' 'Managed ios-arm64 device-target compile: PASS (not signed or installed; no native JIT/device/gameplay proof; binary not distributed)' | tee "$device_out/STATUS.txt"
