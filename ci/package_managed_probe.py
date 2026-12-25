@@ -115,7 +115,10 @@ def package(app,fixture,commit,out,notice_dir):
     for n,data in notices.items():
         if not re.fullmatch(r'[A-Za-z0-9_.-]+',n) or not isinstance(data,bytes) or not data: raise ValueError('invalid notice')
         files[BASE+'ThirdPartyNotices/'+n]=(data,0o644)
-    report={'sourceCommit':commit,'sdk':'10.0.405','workloadSet':'10.0.405.1','runtimeIdentifier':'ios-arm64','minimumOS':minimum,
+    toolchain=json.loads(notices['provenance.json'])
+    if (toolchain.get('sdk'),toolchain.get('workloadSet'))!=('10.0.302','10.0.302.0'):
+        raise ValueError('managed package and audited licenses use different toolchains')
+    report={'sourceCommit':commit,'sdk':toolchain['sdk'],'workloadSet':toolchain['workloadSet'],'runtimeIdentifier':'ios-arm64','minimumOS':minimum,
             'fixtureSHA256':fixture_hash,'appInputs':inventory,'noticeSHA256':{n:sha(d) for n,d in notices.items()},
             'requiresDevelopmentSigning':True,'nativeJitVerified':False,'gameReady':False,'physicalDeviceRunVerified':False}
     files[BASE+'ThirdPartyNotices/BUILD-PROVENANCE.json']=((json.dumps(report,indent=2,sort_keys=True)+'\n').encode(),0o644)

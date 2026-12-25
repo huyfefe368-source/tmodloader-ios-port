@@ -1,51 +1,51 @@
 {
   "schema": 1,
   "scope": "Original managed iOS diagnostic with only original project references and the .NET/Mono iOS platform runtime, not third-party frameworks or game binaries. Simulator/build tools and Apple SDK itself are not distributed.",
-  "sdk": "10.0.405",
-  "workloadSet": "10.0.405.1",
+  "sdk": "10.0.302",
+  "workloadSet": "10.0.302.0",
   "productPolicy": "https://github.com/dotnet/core/blob/main/license-information.md",
   "audit": "Package directory and raw notice bytes inspected via NuGet HTTPS byte ranges. nugetServiceSha512Base64 is package-service metadata; notice SHA256 values were independently calculated.",
   "packs": [
     {
-      "id": "Microsoft.iOS.Runtime.ios.net10.0_27.2",
-      "version": "27.2.10029",
+      "id": "Microsoft.iOS.Runtime.ios.net10.0_26.5",
+      "version": "26.5.10301",
       "repository": "https://github.com/dotnet/macios",
-      "commit": "7aa2db995bd46d32f1f3f3d8b82cd6c384ef81e1",
-      "nugetURL": "https://api.nuget.org/v3-flatcontainer/microsoft.ios.runtime.ios.net10.0_27.2/27.2.10029/microsoft.ios.runtime.ios.net10.0_27.2.27.2.10029.nupkg",
-      "nugetServiceSha512Base64": "L7Zf3FbLYcvt8TskNDqEnoo6f15r5OHEVj7GUJz2kzoNwXRBSc1aDeHBXRmTa8Cvn3scWlZw2sCSeJXuXKaYdA==",
+      "commit": "e6aeff4eaafa3918d4a27db2dcf5aba43cc3443c",
+      "nugetURL": "https://api.nuget.org/v3-flatcontainer/microsoft.ios.runtime.ios.net10.0_26.5/26.5.10301/microsoft.ios.runtime.ios.net10.0_26.5.26.5.10301.nupkg",
+      "nugetServiceSha512Base64": "C3qnASGo1nLBavI3rBc87E5pKNWCul6MmCdC9dQfw3chYbpsFsJyaVRqJoYoTtgyAZJhzQms9N/nMOMro1/bvQ==",
       "noticeMembers": {
         "LICENSE": "macios-LICENSE.txt"
       }
     },
     {
-      "id": "Microsoft.iOS.Runtime.ios-arm64.net10.0_27.2",
-      "version": "27.2.10029",
+      "id": "Microsoft.iOS.Runtime.ios-arm64.net10.0_26.5",
+      "version": "26.5.10301",
       "repository": "https://github.com/dotnet/macios",
-      "commit": "7aa2db995bd46d32f1f3f3d8b82cd6c384ef81e1",
-      "nugetURL": "https://api.nuget.org/v3-flatcontainer/microsoft.ios.runtime.ios-arm64.net10.0_27.2/27.2.10029/microsoft.ios.runtime.ios-arm64.net10.0_27.2.27.2.10029.nupkg",
-      "nugetServiceSha512Base64": "2RYrp/b3MrUGGzBijhH8zmQ7cmQBRYMwtNy1ZrqUUy94x2pGVRkGQjnxOdW1/+K0DgnXH4IZPHeL6tbIb467WA==",
+      "commit": "e6aeff4eaafa3918d4a27db2dcf5aba43cc3443c",
+      "nugetURL": "https://api.nuget.org/v3-flatcontainer/microsoft.ios.runtime.ios-arm64.net10.0_26.5/26.5.10301/microsoft.ios.runtime.ios-arm64.net10.0_26.5.26.5.10301.nupkg",
+      "nugetServiceSha512Base64": "kHme0X8psqtqDweqVail2DRkOWPJYpHg/Ij1Xch+SiU8fLbrDnmmYBAplEIU9Uf47at56kVaUBuXURcjUaW4/A==",
       "noticeMembers": {
         "LICENSE": "macios-LICENSE.txt"
       }
     },
     {
-      "id": "Microsoft.iOS.Sdk.net10.0_27.2",
-      "version": "27.2.10029",
+      "id": "Microsoft.iOS.Sdk.net10.0_26.5",
+      "version": "26.5.10301",
       "repository": "https://github.com/dotnet/macios",
-      "commit": "7aa2db995bd46d32f1f3f3d8b82cd6c384ef81e1",
-      "nugetURL": "https://api.nuget.org/v3-flatcontainer/microsoft.ios.sdk.net10.0_27.2/27.2.10029/microsoft.ios.sdk.net10.0_27.2.27.2.10029.nupkg",
-      "nugetServiceSha512Base64": "FPid/1/04qPBppcmNMv5QGgvQ4rEHs70DWPaKd19g5SuXFe/DYSBVx2SAP4zyccXlLUndsxgs8CD35J9MIjnNQ==",
+      "commit": "e6aeff4eaafa3918d4a27db2dcf5aba43cc3443c",
+      "nugetURL": "https://api.nuget.org/v3-flatcontainer/microsoft.ios.sdk.net10.0_26.5/26.5.10301/microsoft.ios.sdk.net10.0_26.5.26.5.10301.nupkg",
+      "nugetServiceSha512Base64": "l2cufscvUOUjaOXyT6qQUf7fxHWqO73F7Mb4Qx6hA4ILl8sCSuqYFjeht3hBCk08y1eb3/OU0WiPeAkK9Vcp9g==",
       "noticeMembers": {
         "LICENSE": "macios-LICENSE.txt"
       }
     },
     {
       "id": "Microsoft.NETCore.App.Runtime.Mono.ios-arm64",
-      "version": "10.0.16",
+      "version": "10.0.10",
       "repository": "https://github.com/dotnet/dotnet",
-      "commit": "70751fcf866e05a69b085a8d9e233b5da81aef80",
-      "nugetURL": "https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.runtime.mono.ios-arm64/10.0.16/microsoft.netcore.app.runtime.mono.ios-arm64.10.0.16.nupkg",
-      "nugetServiceSha512Base64": "JvuwwIZnRqpak4BUlShicx8MMvdxvDAGei0iPbyEzDj18SrhXZJ7iW3j9PcLp23aIuzELMKR0ryoe+W2tn8HDg==",
+      "commit": "f7d90799ce4ef09a0bb257852a57248d2a8fb8dd",
+      "nugetURL": "https://api.nuget.org/v3-flatcontainer/microsoft.netcore.app.runtime.mono.ios-arm64/10.0.10/microsoft.netcore.app.runtime.mono.ios-arm64.10.0.10.nupkg",
+      "nugetServiceSha512Base64": "GOTb2fmQyXbNZnt2PyStbavh7ulT+M8A0M64zc6Z2k3T6b8fMQLmvA4OKV4Aut9JsmtvgKCefZiV1BKY/J4fRw==",
       "noticeMembers": {
         "LICENSE.TXT": "mono-LICENSE.txt",
         "THIRD-PARTY-NOTICES.TXT": "mono-THIRD-PARTY-NOTICES.txt"
@@ -63,19 +63,19 @@
       "filename": "macios-NOTICE.txt",
       "size": 49253,
       "sha256": "025991d7f9f0582b0e350e775b6a8592d1d2b51c7d61b4ee3ac607344a341c95",
-      "source": "https://raw.githubusercontent.com/dotnet/macios/7aa2db995bd46d32f1f3f3d8b82cd6c384ef81e1/NOTICE.txt"
+      "source": "https://raw.githubusercontent.com/dotnet/macios/e6aeff4eaafa3918d4a27db2dcf5aba43cc3443c/NOTICE.txt"
     },
     {
       "filename": "mono-LICENSE.txt",
       "size": 1116,
       "sha256": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
-      "source": "Exact LICENSE.TXT in Microsoft.NETCore.App.Runtime.Mono.ios-arm64 10.0.16"
+      "source": "Exact LICENSE.TXT in Microsoft.NETCore.App.Runtime.Mono.ios-arm64 10.0.10"
     },
     {
       "filename": "mono-THIRD-PARTY-NOTICES.txt",
-      "size": 81685,
-      "sha256": "3f444ebe8821cd7f1ed6c574ac29fff8c5b13424da97f9b72894812b5c390d46",
-      "source": "Exact THIRD-PARTY-NOTICES.TXT in Microsoft.NETCore.App.Runtime.Mono.ios-arm64 10.0.16"
+      "size": 76623,
+      "sha256": "66f1d4e44973185519bb4aa8a9718eb22fc7af2cc532e3ae9cfc4c127ee7fc54",
+      "source": "Exact THIRD-PARTY-NOTICES.TXT in Microsoft.NETCore.App.Runtime.Mono.ios-arm64 10.0.10"
     },
     {
       "filename": "project-MIT.txt",
@@ -83,5 +83,6 @@
       "sha256": "1d292cee220af23dc32b0486be7b9ef0ecc7da1f9d6dc6a5b5a7eac36a50071e",
       "source": "License of the original project from repository LICENSE at a5c2932d700bf7290aeb12f9bf07a7c969d49b80"
     }
-  ]
+  ],
+  "supportRelease": "https://github.com/dotnet/macios/releases/tag/dotnet-10.0.1xx-xcode26.6-10301"
 }

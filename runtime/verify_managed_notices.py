@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sys
 
-MANIFEST_SHA256 = "ccc1ced7bd8a8510723a619eba36977ece4adc8cc6f366395330353c54bd5e54"
+MANIFEST_SHA256 = "0a5656dfeaffe35ef75ce4d80c65e9cf59528cb79e544a0b6f54ccb67e22ec82"
 
 def digest(path):
     if not path.is_file() or path.is_symlink() or not 0 < path.stat().st_size <= 2_000_000:

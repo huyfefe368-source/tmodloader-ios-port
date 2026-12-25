@@ -11,10 +11,16 @@ work="$(mktemp -d "$RUNNER_TEMP/tmli-managed-pkg-XXXXXX")"
 ev="$RUNNER_TEMP/ci-output/managed-device-package"
 mkdir -p "$ev"
 cd "$work"
-printf '%s\n' '{"sdk":{"version":"10.0.405","rollForward":"disable"}}' > global.json
-[[ "$(dotnet --version)" == 10.0.405 ]]
+printf '%s\n' '{"sdk":{"version":"10.0.302","rollForward":"disable"}}' > global.json
+[[ "$(dotnet --version)" == 10.0.302 ]]
+# Intel hosted Mac, cross-compiling for the same ios-arm64 iPhone.
+# Require the vendor-matched SDK/workload/Xcode pair; never suppress its Xcode check.
+[[ "$(uname -s)" == Darwin && "$(uname -m)" == x86_64 ]]
 xcodebuild -version | tee "$ev/xcode.txt"
-dotnet workload install ios --version 10.0.405.1 2>&1 | tee "$ev/workload-install.log"
+grep -Fxq 'Xcode 26.6' "$ev/xcode.txt"
+xcrun --sdk iphoneos --show-sdk-version | tee "$ev/iphoneos-sdk.txt"
+grep -Fxq '26.5' "$ev/iphoneos-sdk.txt"
+dotnet workload install ios --version 10.0.302.0 2>&1 | tee "$ev/workload-install.log"
 dotnet workload --info | tee "$ev/workload-info.txt"
 sdk_root="$(python3 -c 'import os,shutil;print(os.path.dirname(os.path.realpath(shutil.which("dotnet"))))')"
 # Export just the committed original projects (no bin/obj, other working files, secrets or game).

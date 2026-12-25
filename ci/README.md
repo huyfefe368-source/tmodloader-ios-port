@@ -21,7 +21,7 @@ In a clean Git checkout use `--tracked` to review every tracked path, including 
 
 ## What runs on GitHub
 
-The workflow has **exactly one macOS job and one runner per run**. Push native/renderer runs use standard `macos-26-intel` (Xcode 26.6 for the native renderer) after the Apple Silicon runner capacity failure. A manual managed opt-in uses `xcode-27` (Apple Silicon) for the already validated supported .NET toolchain and can include native renderer compilation in the same single job. Manual native-only and pull-request runs use standard `macos-26-intel`; iPhone device compilation always requires arm64, while simulator builds require the selected host architecture. A manual run can opt in to the managed probe. The single job validates source/manifest hygiene and runs the Python and C touch tests; then it compiles both native iOS SDK targets, runs Swift wrapper tests, and selects an available iPhone simulator for XCTest. Both compile products are unsigned compile evidence, not installable IPAs. No private signing credentials or physical-device JIT are tested.
+The workflow has **exactly one macOS job and one runner per run**. Push native/renderer runs use standard `macos-26-intel` (Xcode 26.6 for the native renderer) after the Apple Silicon runner capacity failure. The optional manual simulator compile (not artifact packaging) uses `xcode-27` (Apple Silicon) for the already validated supported .NET toolchain and can include native renderer compilation in the same single job. Manual native-only and pull-request runs use standard `macos-26-intel`; iPhone device compilation always requires arm64, while simulator builds require the selected host architecture. A manual run can opt in to the managed probe. The single job validates source/manifest hygiene and runs the Python and C touch tests; then it compiles both native iOS SDK targets, runs Swift wrapper tests, and selects an available iPhone simulator for XCTest. Both compile products are unsigned compile evidence, not installable IPAs. No private signing credentials or physical-device JIT are tested.
 
 The optional manual `compile_dotnet_probe` input selects the standard `xcode-27` runner for that same single job and adds the official .NET SDK 10.0.405, iOS workload set 10.0.405.1 and Xcode 27.2 simulator and device-target compile after the native steps. It does not start a second machine. The host-only net8 runtime probe remains available via `bash runtime/check-host.sh` on a compatible desktop runtime and has passed earlier separate Linux CI; the default native run does not install that legacy SDK merely to compile a Swift app.
 
@@ -47,7 +47,10 @@ Push builds also compile and link the native FNA3D/Vulkan iPhoneOS ARM64 probe u
 
 ### Original managed device experiment (manual artifact)
 Use the single existing job with only `package_managed_probe=true`. It builds
-the pinned .NET iOS SDK host and an independent, original IL sample; no
+on the standard Intel runner with Xcode 26.6 (iPhoneOS SDK 26.5). It
+cross-compiles an ARM64 device app with [.NET SDK 10.0.302 and workload
+10.0.302.0](https://github.com/dotnet/macios/releases/tag/dotnet-10.0.1xx-xcode26.6-10301)
+and an independent, original IL sample; no
 Terraria, FNA, third-party mod, user library or private input enters this job.
 The public manual artifact is `managed-probe-ios-arm64-unsigned-not-a-game`:
 one unsigned IPA, README, SHA256SUMS. The application must be normally signed

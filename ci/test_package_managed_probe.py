@@ -26,7 +26,7 @@ class PackageTests(unittest.TestCase):
         for i in range(5):
             name=f'test-license-{i}.txt';b=f'original synthetic notice {i}'.encode()
             (self.n/name).write_bytes(b);rows.append({'filename':name,'size':len(b),'sha256':m.sha(b)})
-        (self.n/'provenance.json').write_text(json.dumps({'licenses':rows}))
+        (self.n/'provenance.json').write_text(json.dumps({'sdk':'10.0.302','workloadSet':'10.0.302.0','licenses':rows}))
     def plist(self): (self.app/'Info.plist').write_bytes(plistlib.dumps(self.cfg))
     def pack(self):return m.package(self.app,self.f,'a'*40,self.base/'out',self.n)
     def test_good(self):
@@ -37,6 +37,10 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(z.getinfo(m.BASE+'DeviceProbe').external_attr>>16,0o100755)
             p=json.loads(z.read(m.BASE+'ThirdPartyNotices/BUILD-PROVENANCE.json'))
             self.assertFalse(p['gameReady']);self.assertEqual(len(p['noticeSHA256']),6)
+    def test_license_manifest_toolchain_mismatch(self):
+        path=self.n/'provenance.json';info=json.loads(path.read_text())
+        info['workloadSet']='10.0.405.1';path.write_text(json.dumps(info))
+        with self.assertRaisesRegex(ValueError, 'different toolchains'):self.pack()
     def test_device_vs_simulator(self):
         (self.app/'DeviceProbe').write_bytes(macho(platform=7))
         with self.assertRaises(ValueError):self.pack()
