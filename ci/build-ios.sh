@@ -34,8 +34,13 @@ xcodebuild -project "$project" -scheme "$scheme" -configuration Debug \
 app="$derived/Build/Products/Debug-$sdk/$product"
 exe="$(python3 ci/verify_product.py "$app" --platform "$target")"
 xcrun lipo -archs "$exe" | tee "$out/architectures.txt"
-if ! grep -Eq '(^|[[:space:]])arm64([[:space:]]|$)' "$out/architectures.txt"; then
-  echo "Expected an Apple Silicon arm64 compile product." >&2; exit 1
+# An iPhone device binary must remain ARM64 even on an Intel build host.
+# An executable simulator build must include the host architecture.
+required_arch=arm64
+if [[ "$target" == simulator ]]; then required_arch="$(uname -m)"; fi
+case "$required_arch" in arm64|x86_64) ;; *) echo "Unexpected host architecture" >&2; exit 1 ;; esac
+if ! grep -Eq "(^|[[:space:]])$required_arch([[:space:]]|$)" "$out/architectures.txt"; then
+  echo "Expected $required_arch for the $target compile product." >&2; exit 1
 fi
 # Standard archive (preserves bundle structure), intentionally NOT an IPA.
 # Never attempt to install this generic unsigned device product.

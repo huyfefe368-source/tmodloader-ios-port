@@ -21,7 +21,7 @@ env:
 jobs:
   ios-build:
     name: Single macOS runner — validate, compile and test
-    runs-on: ${{ inputs.compile_dotnet_probe && 'xcode-27' || 'macos-26' }}
+    runs-on: ${{ inputs.compile_dotnet_probe && 'xcode-27' || 'macos-26-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
