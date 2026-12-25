@@ -48,52 +48,34 @@ jobs:
           test "$(dotnet --version)" = "8.0.428"
           bash "$GITHUB_WORKSPACE/runtime/check-host.sh"
           echo "Desktop-only diagnostic, not physical iPhone JIT evidence." >> "$GITHUB_STEP_SUMMARY"
-  native-compile:
-    name: Native ${{ matrix.target }} compile only
+  native-compile-and-test:
+    name: Native iOS compile and simulator tests
     needs: public-source-and-host
-    runs-on: xcode-27
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [simulator, device]
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-      TARGET: ${{ matrix.target }}
+    runs-on: macos-26
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Supported native Xcode compile
-        run: bash ci/build-ios.sh "$TARGET"
-      - name: Upload compile evidence (no IPA)
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: native-${{ matrix.target }}-compile-evidence
-          path: ${{ runner.temp }}/ci-output/${{ matrix.target }}/
-          retention-days: 7
-          if-no-files-found: warn
-  swift-and-xctest:
-    needs: public-source-and-host
-    runs-on: xcode-27
-    timeout-minutes: 30
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - name: Report selected Xcode
+        run: xcodebuild -version
+      - name: Native device compile (unsigned)
+        run: bash ci/build-ios.sh device
+      - name: Native simulator compile
+        if: ${{ !cancelled() }}
+        run: bash ci/build-ios.sh simulator
       - name: Original Swift touch wrapper host tests
+        if: ${{ !cancelled() }}
         run: swift test --package-path graphics
       - name: Native iOS simulator XCTest (no device evidence)
+        if: ${{ !cancelled() }}
         run: bash ci/test-ios.sh
-      - name: Upload simulator XCTest evidence
+      - name: Upload native compile and simulator evidence (no IPA)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: native-simulator-xctest-evidence
-          path: ${{ runner.temp }}/ci-output/xctest/
+          name: native-ios-compile-and-test-evidence
+          path: ${{ runner.temp }}/ci-output/
           retention-days: 7
           if-no-files-found: warn
   optional-dotnet-simulator-probe:
