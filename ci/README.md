@@ -21,14 +21,14 @@ In a clean Git checkout use `--tracked` to review every tracked path, including 
 
 ## What runs on GitHub
 
-1. Linux: source/manifest hygiene and tests, local upstream-audit fixture tests, original C touch state tests, pinned net8 desktop runtime diagnostic. The legacy target mirrors upstream; it is not a production-runtime endorsement and does not run on iOS.
-2. Standard hosted `macos-26` Apple Silicon runner: two sequential native Xcode builds using the runner-selected supported Xcode, generic simulator and generic physical iOS SDK destination. Both compile with `CODE_SIGNING_ALLOWED=NO`. Product platform, bundle executable and arm64 architecture are checked before exporting an ordinary zip of the corresponding `.app`. **Device archive is not an installable IPA** or evidence of authorized signing. Failures preserve logs, not a pretend successful archive.
-3. On the same macOS runner: original Swift wrapper tests and native XCTest on the newest available iPhone simulator with iOS 16 or later. The UDID is selected from installed devices; absent runtime or test failure is reported, not skipped or turned green. Nothing here tests JIT on a physical iPhone.
-4. Optional manual job: official .NET SDK 10.0.405, iOS workload set 10.0.405.1, Xcode 27.2. Compiles the separate DeviceProbe diagnostic for `iossimulator-arm64` with Microsoft's documented simulator-only no-signing setting; the archive, if verified, is simulator compile evidence, not a physical-device build or JIT result. No signed physical .NET product is attempted. The optional job is independent of native Swift compile outcomes.
+The workflow has **exactly one macOS job and one runner per run**. Native compile/test normally uses the standard Apple Silicon `macos-26` image. The single job validates source/manifest hygiene and runs the Python and C touch tests; then it compiles both native iOS SDK targets, runs Swift wrapper tests, and selects an available iPhone simulator for XCTest. Both compile products are unsigned compile evidence, not installable IPAs. No private signing credentials or physical-device JIT are tested.
+
+The optional manual `compile_dotnet_probe` input selects the standard `xcode-27` runner for that same single job and adds the official .NET SDK 10.0.405, iOS workload set 10.0.405.1 and Xcode 27.2 simulator-only compile after the native steps. It does not start a second machine. The host-only net8 runtime probe remains available via `bash runtime/check-host.sh` on a compatible desktop runtime and has passed earlier separate Linux CI; the default native run does not install that legacy SDK merely to compile a Swift app.
+
 
 Job artifacts are ordinary Actions artifacts retained briefly, not a published release or installable IPA. Public workflow uses only read permission for repository content and pinned official action commit SHAs, with checkout credential persistence disabled. No custom secrets or write-token permission are required.
 
-The native workflow consolidates the jobs to reduce macOS runner queue pressure. It logs actual Xcode/SDK versions. The optional .NET job still pins its explicitly compatible Xcode version and fails if that version disappears. Do not replace an incompatible SDK/workload with an unverified version. Update this pinned combination using the official compatibility release notes.
+The workflow uses one runner to reduce macOS queue pressure. It logs actual Xcode/SDK versions. The optional .NET job still pins its explicitly compatible Xcode version and fails if that version disappears. Do not replace an incompatible SDK/workload with an unverified version. Update this pinned combination using the official compatibility release notes.
 
 ## Primary references (checked for this workflow)
 
