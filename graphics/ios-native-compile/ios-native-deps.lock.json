@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "purpose": "device-target native renderer compile/link only; no app launch or game",
+  "deploymentTarget": "15.0",
+  "assets": [
+    {
+      "key": "fna3d",
+      "file": "FNA3D.tar.gz",
+      "source": "FNA-XNA/FNA3D",
+      "commit": "a5b6c07b89fd48cf64e310d86f0be3108e76f21b",
+      "url": "https://codeload.github.com/FNA-XNA/FNA3D/tar.gz/a5b6c07b89fd48cf64e310d86f0be3108e76f21b",
+      "sha256": "e67c8db1274702609b92a9f8ca00e8d9bd5995cbdee3e255d7434d9521ffa3e1",
+      "size": 324321,
+      "destination": "FNA3D"
+    },
+    {
+      "key": "mojoshader",
+      "file": "MojoShader.tar.gz",
+      "source": "icculus/mojoshader",
+      "commit": "5c5cf69f4737b394147095b7d97400c8c744e124",
+      "url": "https://codeload.github.com/icculus/mojoshader/tar.gz/5c5cf69f4737b394147095b7d97400c8c744e124",
+      "sha256": "7c174a99b9419f31f81a3510eefa3141bf96b7e4116fbe74969ec6d145aafa9e",
+      "size": 489661,
+      "destination": "FNA3D/MojoShader"
+    },
+    {
+      "key": "vulkanHeaders",
+      "file": "Vulkan-Headers.tar.gz",
+      "source": "KhronosGroup/Vulkan-Headers",
+      "commit": "85470b32ad5d0d7d67fdf411b6e7b502c09c9c52",
+      "url": "https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/85470b32ad5d0d7d67fdf411b6e7b502c09c9c52",
+      "sha256": "a574cabbf572ed5534fd73550f054dc2546d095c36b73e7a30a59721cfea2194",
+      "size": 861522,
+      "destination": "FNA3D/Vulkan-Headers"
+    },
+    {
+      "key": "sdl2",
+      "file": "SDL2.tar.gz",
+      "source": "libsdl-org/SDL",
+      "releaseTag": "release-2.32.10",
+      "commit": "5d249570393f7a37e037abf22cd6012a4cc56a71",
+      "url": "https://codeload.github.com/libsdl-org/SDL/tar.gz/5d249570393f7a37e037abf22cd6012a4cc56a71",
+      "sha256": "10f1194f8d2e4a73ca1c7c553b3189d0b68ab9ef3544e8d2a268e4429456b373",
+      "size": 7890728,
+      "destination": "SDL2",
+      "status": "compile candidate only; no UIScene/WindowScene, latest SDK launch blocked"
+    },
+    {
+      "key": "moltenvk",
+      "file": "MoltenVK-ios.tar",
+      "source": "KhronosGroup/MoltenVK",
+      "releaseTag": "v1.4.2",
+      "commit": "db66022459ffb663aa2b50f6b018bc2e124f5edf",
+      "url": "https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-ios.tar",
+      "sha256": "b5d947b1660e6e9fed40b9cd2387e160aaab9e80b775c0cef7e14059405178c1",
+      "size": 34535424,
+      "destination": "MoltenVK",
+      "staticXCFramework": "MoltenVK/MoltenVK/static/MoltenVK.xcframework",
+      "library": "MoltenVK/MoltenVK/static/MoltenVK.xcframework/ios-arm64/libMoltenVK.a",
+      "librarySha256": "245e7e05926c55ae97ace1b1822190139d87bda5aaefbcfd2f5156e1287f448b",
+      "deviceArch": "arm64",
+      "sdk": "26.5",
+      "minos": "15.0",
+      "hasSimulatorSlice": false,
+      "privateApiPackage": false,
+      "status": "official public archive and exact device static slice inspected; link/run unverified"
+    }
+  ],
+  "verification": {
+    "officialSourcePinsVerified": true,
+    "moltenVKDeviceArchiveVerified": true,
+    "sdl2ScenesSupported": false,
+    "iosCompileVerified": false,
+    "iosLinkVerified": false,
+    "iosRendererRunVerified": false,
+    "deviceJitVerified": false,
+    "gameReady": false
+  }
+}

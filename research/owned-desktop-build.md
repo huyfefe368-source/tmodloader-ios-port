@@ -21,8 +21,12 @@ binary, content, audio, generated source, or licensed mod was accessed.
    retrieve missing files automatically, so this tool **does not run
    setup**, provide ownership material, download anything, or rename
    unrelated binaries to pretend they match. Confirm versions with public
-   MSBuild assembly metadata before the desktop build. This is not an
-   ownership proof.
+   MSBuild assembly metadata before the desktop build. At this pin the
+   upstream provider compares the CLR manifest
+   `AssemblyName.GetAssemblyName(...).Version` to 1.4.4.9. The native PE
+   resource FileVersion/ProductVersion, embedded text, filename and archive
+   name are separate metadata and not substitutes. A CLR version match
+   establishes version compatibility only, not authenticity or ownership.
 
 Official references: [player installation](https://github.com/tModLoader/tModLoader/wiki/tModLoader-guide-for-players),
 [contributor guide](https://github.com/tModLoader/tModLoader/wiki/tModLoader-guide-for-contributors),
@@ -49,7 +53,12 @@ For a private **source build**, first use upstream's approved setup with
 lawfully supplied exact local inputs, not this helper. Do so on the
 owner-controlled offline machine so missing assets do not trigger external
 downloads. Ensure the generated `src/WorkspaceInfo.targets` points to the
-same owned installation and a fresh, empty separate private output path.
+same owned installation and a fresh separate private output path, initially
+empty before setup. The official [TargetsFilesUpdater](https://github.com/tModLoader/tModLoader/blob/v2026.10.3.1/setup/Core/TargetsFilesUpdater.cs)
+copies tracked `release_extras/tMLMod.targets` into this path during setup.
+Preflight and build accept an empty directory or exactly that one regular,
+nonlinked file with the canonical text (UTF-8 BOM normalization only). Any
+other prior build product, subdirectory, link, or changed target is rejected.
 Prepare required .NET 8 SDK and NuGet dependency caches separately.
 Stable 1.4.4 uses the now-EOL .NET 8 runtime; this is a reference build,
 not a recommendation to ship an unsupported runtime.
@@ -78,7 +87,7 @@ The driver calls the three pinned upstream .NET build projects in order,
 using `--no-restore`. Missing local dependencies block the operation.
 The offline machine is an explicit user prerequisite; the script does
 not alter firewall/network/security settings. It rejects automated CI before reading any privately supplied paths,
-overlap with public source, nonempty output, mismatched workspace paths,
+overlap with public source, unexpected prior output, mismatched workspace paths,
 changed tracked upstream sources and mismatched FNA gitlink. The generated
 WorkspaceInfo.targets must match the exact pinned XML namespace and
 four-property structure; extra executable MSBuild configuration and property
@@ -121,9 +130,11 @@ desktop smoke test. A successful build cannot prove the port is playable.
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
 ```
 
-14 synthetic/mocked tests pass on the VPS, including exact build command
+21 synthetic/mocked tests pass on the VPS, including exact build command
 ordering and no-restore flag, no release execution, wrong framework,
 wrong workspace path, strict XML shape and expression rejection, FNA nested-tree-vs-gitlink mismatch,
-missing versioned files, symlinks, overlap, CI denied in all private modes and
-failed build handling. They do not compile, load or verify any real game.
+missing versioned files, exact CLR-version metadata command, canonical
+setup-target output at preflight and build, rejection of extra/mismatched,
+linked, oversized or missing-canonical target files, overlap, CI denied in
+all private modes and failed build handling. They do not compile, load or verify any real game.
 The VPS lacks the necessary .NET 8 SDK and owner-provided game inputs.

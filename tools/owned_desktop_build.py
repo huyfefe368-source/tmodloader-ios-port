@@ -34,6 +34,9 @@ VERSIONED_FILES = (
 )
 PUBLIC_ROOT = Path(__file__).resolve().parent.parent
 IDENTITY_PROJECT = Path(__file__).resolve().with_name("verify_owned_identity.proj")
+SETUP_OUTPUT_NAME = "tMLMod.targets"
+SETUP_OUTPUT_SOURCE = "patches/tModLoader/Terraria/release_extras/tMLMod.targets"
+SETUP_OUTPUT_MAX_BYTES = 1_048_576
 WORKSPACE_NS = "http://schemas.microsoft.com/developer/msbuild/2003"
 WORKSPACE_FIELDS = {"BranchName", "CommitSHA", "TerrariaSteamPath", "tModLoaderSteamPath"}
 CI_VARIABLES = ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "TF_BUILD",
@@ -201,6 +204,8 @@ def dotnet_sdk(checkout):
 
 
 def verify_versions(dotnet, game):
+    # Upstream TryCheckVersion reads the CLR assembly manifest version with
+    # AssemblyName.GetAssemblyName, not FileVersion/ProductVersion resources.
     # Standard MSBuild metadata operation only. Never loads or runs Terraria.
     for name in VERSIONED_FILES:
         path = nested_file(game, name)
@@ -215,9 +220,38 @@ def require_private_environment():
             "Never process game inputs in automated CI.")
 
 
+def verify_fresh_output(checkout, output):
+    # Official TargetsFilesUpdater.Listen writes this one tracked text file
+    # when setup assigns WorkspaceInfo's tModLoaderSteamPath. A successful
+    # setup therefore need not leave an entirely empty output directory.
+    # The pinned tracked checkout is verified by report() before this check.
+    entries = list(output.iterdir())
+    if not entries:
+        return
+    require(len(entries) == 1 and entries[0].name == SETUP_OUTPUT_NAME,
+            "Private output must be fresh except for the official setup targets file.")
+    candidate = nested_file(output, SETUP_OUTPUT_NAME)
+    require(candidate.stat().st_nlink == 1,
+            "Private setup targets file cannot be hard-linked.")
+    canonical = nested_file(checkout, SETUP_OUTPUT_SOURCE)
+
+    def same_text(path):
+        # Match upstream ReadAllText -> WriteAllText: UTF-8 BOM may be
+        # normalized, but line endings and all other text must be exact.
+        # Bound every read; do not parse or execute the targets file.
+        with path.open("rb") as stream:
+            data = stream.read(SETUP_OUTPUT_MAX_BYTES + 1)
+        require(len(data) <= SETUP_OUTPUT_MAX_BYTES,
+                "Oversize official setup targets file.")
+        return data.decode("utf-8-sig")
+
+    require(same_text(candidate) == same_text(canonical),
+            "Private output setup targets differ from the pinned canonical text.")
+
+
 def private_build(checkout, game, output, dotnet):
     require_private_environment()
-    require(not any(output.iterdir()), "Private output must be a fresh empty directory.")
+    verify_fresh_output(checkout, output)
     verify_versions(dotnet, game)
     for rel in PROJECTS:
         # No implicit NuGet restore; missing cache is a real blocker.
@@ -247,7 +281,7 @@ def report(args):
     disjoint(PUBLIC_ROOT, game, checkout, output)
     source_inputs(game)
     check_checkout(checkout)
-    require(not any(output.iterdir()), "Private output must be a fresh empty directory.")
+    verify_fresh_output(checkout, output)
     # Do not run setup in this helper. It can remove generated source, derive
     # ownership material and retrieve missing files. The owner must complete
     # the upstream supported setup in their own offline private environment.

@@ -11,7 +11,7 @@ Goal: investigate bringing the desktop tModLoader experience to ARM64 iOS with a
 - An iOS diagnostic application using ordinary Xcode build tooling, with private folder selection and explicit bounded ZIP import (not RAR), local content inspection, and clearly labelled runtime/port state.
 - A portable managed runtime probe using an original arithmetic fixture. A desktop success is not evidence of iPhone JIT.
 - A touch-input mapping prototype, plus tests.
-- [Original native FNA3D render probe](graphics/native-render-probe/README.md): pinned backend delivered real Vulkan frames and exact readback on a Linux software renderer. This is not iOS evidence.
+- [Original native FNA3D render probe](graphics/native-render-probe/README.md): pinned backend delivered real Vulkan frames and exact readback on a Linux software renderer. [iPhoneOS static compile/link checkpoint](graphics/ios-native-compile/README.md) uses fixed official public native dependencies; device rendering is not verified.
 - [Private desktop build intake](research/owned-desktop-build.md) for already-owned, versioned local inputs, with all official verification preserved.
 - A static managed assembly/ABI diagnostic and documented upstream dependency gates; none supply native JIT or a game engine.
 - GitHub Actions for standard simulator/device compilation and host tests. No game files, device signing keys, private capabilities, or credentials are included.

@@ -182,8 +182,97 @@ class BuildAudit(unittest.TestCase):
             with self.assertRaisesRegex(owned.Blocked,"Pinned FNA submodule missing"):
                 owned.check_checkout(self.src)
 
+    def setup_targets_fixture(self):
+        # Synthetic text only, preserving CRLF; .NET File.ReadAllText
+        # removes a BOM before the official Setup CLI writes this output.
+        text = b"<Project>\r\n<!-- fixture, not executed -->\r\n</Project>\r\n"
+        canonical = self.src / owned.SETUP_OUTPUT_SOURCE
+        canonical.parent.mkdir(parents=True, exist_ok=True)
+        canonical.write_bytes(b"\xef\xbb\xbf" + text)
+        (self.out / owned.SETUP_OUTPUT_NAME).write_bytes(text)
+        return canonical, self.out / owned.SETUP_OUTPUT_NAME
+
+    def test_fresh_output_empty_or_canonical_setup_file(self):
+        owned.verify_fresh_output(self.src,self.out)
+        canonical, output = self.setup_targets_fixture()
+        owned.verify_fresh_output(self.src,self.out)
+        self.assertNotEqual(canonical.read_bytes(),output.read_bytes())
+        output.write_bytes(output.read_bytes().replace(b"\r\n",b"\n"))
+        with self.assertRaisesRegex(owned.Blocked,"canonical text"):
+            owned.verify_fresh_output(self.src,self.out)
+
+    def test_fresh_output_rejects_extra_or_wrong_target(self):
+        canonical, output = self.setup_targets_fixture()
+        self.put(self.out,"tModLoader.dll")
+        with self.assertRaisesRegex(owned.Blocked,"fresh"):
+            owned.verify_fresh_output(self.src,self.out)
+        (self.out/"tModLoader.dll").unlink()
+        output.write_text("SYNTHETIC-MISMATCH")
+        with self.assertRaisesRegex(owned.Blocked,"canonical text"):
+            owned.verify_fresh_output(self.src,self.out)
+        output.unlink()
+        output.mkdir()
+        with self.assertRaises(owned.Blocked):
+            owned.verify_fresh_output(self.src,self.out)
+
+    def test_fresh_output_rejects_symlink_hardlink_and_missing_canonical(self):
+        canonical, output = self.setup_targets_fixture()
+        output.unlink()
+        output.symlink_to(canonical)
+        with self.assertRaisesRegex(owned.Blocked,"Symbolic link"):
+            owned.verify_fresh_output(self.src,self.out)
+        output.unlink()
+        os.link(canonical,output)
+        with self.assertRaisesRegex(owned.Blocked,"hard-linked"):
+            owned.verify_fresh_output(self.src,self.out)
+        output.unlink()
+        output.write_bytes(canonical.read_bytes())
+        canonical.unlink()
+        with self.assertRaisesRegex(owned.Blocked,"Missing local input"):
+            owned.verify_fresh_output(self.src,self.out)
+
+    def test_fresh_output_rejects_oversize_targets(self):
+        canonical, output = self.setup_targets_fixture()
+        huge = b"x" * (owned.SETUP_OUTPUT_MAX_BYTES + 1)
+        canonical.write_bytes(huge)
+        output.write_bytes(huge)
+        with self.assertRaisesRegex(owned.Blocked,"Oversize"):
+            owned.verify_fresh_output(self.src,self.out)
+
+    def test_preflight_accepts_exact_official_setup_output(self):
+        self.workspace()
+        self.setup_targets_fixture()
+        with patch.object(owned,"check_checkout"), patch.object(owned,"dotnet_sdk",return_value=("dotnet","8.0.203")), patch.object(owned,"verify_versions") as ver:
+            result=owned.report(self.args())
+        self.assertEqual(result["status"],"desktop-build-preflight")
+        self.assertFalse(result["ownershipVerified"])
+        self.assertFalse(result["desktopLaunchVerified"])
+        ver.assert_called_once_with("dotnet",self.game)
+
+    def test_both_source_checks_reject_extra_output_before_compiler(self):
+        self.workspace()
+        self.setup_targets_fixture()
+        self.put(self.out,"unexpected.bin")
+        with patch.object(owned,"check_checkout"), patch.object(owned,"dotnet_sdk") as sdk, patch.object(owned,"verify_versions") as ver, patch.object(owned.subprocess,"run") as run:
+            with self.assertRaisesRegex(owned.Blocked,"fresh"):
+                owned.report(self.args(build=True,confirm=True))
+            sdk.assert_not_called()
+            with self.assertRaisesRegex(owned.Blocked,"fresh"):
+                owned.private_build(self.src,self.game,self.out,"dotnet")
+            ver.assert_not_called()
+            run.assert_not_called()
+
+    def test_exact_clr_version_probe_unchanged(self):
+        with patch.object(owned,"run_metadata") as metadata:
+            owned.verify_versions("dotnet",self.game)
+        self.assertEqual([call.args[0] for call in metadata.call_args_list],[
+            ["dotnet","msbuild",str(owned.IDENTITY_PROJECT),"-nologo","-v:q","-t:VerifyIdentity",
+             "-p:InputFile="+str(self.game/name),"-p:ExpectedVersion=1.4.4.9"]
+            for name in owned.VERSIONED_FILES])
+
     def test_build_issued_only_exact_no_restore_commands(self):
         self.workspace()
+        self.setup_targets_fixture()
         with patch.object(owned,"check_checkout"), patch.object(owned,"dotnet_sdk",return_value=("dotnet","8.0.203")), patch.object(owned,"verify_versions") as ver, patch.object(owned.subprocess,"run") as run, patch.dict(os.environ,{"CI":"false","GITHUB_ACTIONS":"false"}):
             with self.assertRaises(owned.Blocked): owned.report(self.args(build=True,confirm=False))
             run.assert_not_called()
@@ -204,9 +293,10 @@ class BuildAudit(unittest.TestCase):
 
     def test_build_blocked_ci_and_failure(self):
         self.workspace()
-        with patch.dict(os.environ,{"GITHUB_ACTIONS":"true"}), patch.object(owned,"verify_versions") as v:
+        with patch.dict(os.environ,{"GITHUB_ACTIONS":"true"}), patch.object(owned,"verify_versions") as v, patch.object(owned,"verify_fresh_output") as check:
             with self.assertRaisesRegex(owned.Blocked,"CI"):
                 owned.private_build(self.src,self.game,self.out,"dotnet")
+            check.assert_not_called()
             v.assert_not_called()
         with patch.dict(os.environ,{"CI":"false","GITHUB_ACTIONS":"false"}), patch.object(owned,"verify_versions"), patch.object(owned.subprocess,"run",side_effect=subprocess.CalledProcessError(1,["dotnet","build"])):
             with self.assertRaises(subprocess.CalledProcessError):

@@ -9,6 +9,10 @@ name: iOS portability lab — compile and tests
         type: boolean
         description: Optional managed simulator and device-target compile diagnostics (not JIT)
         default: false
+      compile_native_renderer_ios:
+        type: boolean
+        description: Optional iPhoneOS ARM64 native renderer static compile and link (not launch)
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -21,7 +25,7 @@ env:
 jobs:
   ios-build:
     name: Single macOS runner — validate, compile and test
-    runs-on: ${{ (github.event_name == 'push' || inputs.compile_dotnet_probe) && 'xcode-27' || 'macos-26-intel' }}
+    runs-on: ${{ (github.event_name == 'push' || inputs.compile_dotnet_probe || inputs.compile_native_renderer_ios) && 'xcode-27' || 'macos-26-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,6 +37,7 @@ jobs:
           python3 -m unittest discover -s ci -p 'test_*.py' -v
           python3 -m unittest discover -s tests -v
           (cd graphics/legacy-probe && python3 -m unittest -v)
+          (cd graphics/ios-native-compile && python3 -m unittest -v)
       - name: Original C touch state host tests
         run: bash graphics/test-host.sh
       - name: Report selected Xcode
@@ -60,6 +65,13 @@ jobs:
         env:
           DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
         run: bash ci/build-dotnet-probe.sh
+      - name: Native FNA3D iPhoneOS device static compile and link (no device run)
+        if: ${{ !cancelled() && (github.event_name == 'push' || inputs.compile_native_renderer_ios) }}
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+          TMLI_FETCH_OFFICIAL: '1'
+          TMLI_IOS_EVIDENCE_DIR: ${{ runner.temp }}/ci-output/native-renderer-ios
+        run: bash graphics/ios-native-compile/build-ios-device.sh
       - name: Upload native compile and simulator evidence (no IPA)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
