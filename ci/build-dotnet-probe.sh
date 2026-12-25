@@ -52,7 +52,7 @@ device_src="$selection/runtime/DeviceProbe"
 boundary_src="$selection/runtime/ManagedBoundary"
 mkdir -p "$device_out" "$device_src" "$boundary_src"
 printf '%s\n' 'Managed ios-arm64 device-target compile: NOT VERIFIED; inspect build log.' > "$device_out/STATUS.txt"
-cp "$root/runtime/DeviceProbe/"{DeviceProbe.csproj,Program.cs,DeviceReport.cs,Info.plist} "$device_src/"
+cp "$root/runtime/DeviceProbe/"{DeviceProbe.csproj,Info.plist} "$root/runtime/DeviceProbe/"*.cs "$device_src/"
 cp "$root/runtime/ManagedBoundary/"{ManagedBoundary.csproj,ManagedBoundaryProbe.cs} "$boundary_src/"
 xcrun --sdk iphoneos --show-sdk-version | tee "$device_out/sdk.txt"
 dotnet build "$device_src/DeviceProbe.csproj" -c Release -r ios-arm64 \

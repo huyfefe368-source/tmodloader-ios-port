@@ -13,6 +13,10 @@ name: iOS portability lab — compile and tests
         type: boolean
         description: Optional iPhoneOS ARM64 native renderer static compile and link (not launch)
         default: false
+      package_managed_probe:
+        type: boolean
+        description: Manual original managed IL interpreter probe for iPhone (not JIT or game)
+        default: false
       package_native_rgb_probe:
         type: boolean
         description: Manual unsigned original RGB probe artifact (not game, not install ready)
@@ -29,7 +33,7 @@ env:
 jobs:
   ios-build:
     name: Single macOS runner — validate, compile and test
-    runs-on: ${{ inputs.compile_dotnet_probe && 'xcode-27' || 'macos-26-intel' }}
+    runs-on: ${{ (inputs.compile_dotnet_probe || inputs.package_managed_probe) && 'xcode-27' || 'macos-26-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,34 +47,41 @@ jobs:
           (cd graphics/legacy-probe && python3 -m unittest -v)
           (cd graphics/ios-native-compile && python3 -m unittest -v)
       - name: Original C touch state host tests
+        if: ${{ !inputs.package_managed_probe }}
         run: bash graphics/test-host.sh
       - name: Report selected Xcode
         run: xcodebuild -version
       - name: Native device compile (unsigned)
+        if: ${{ !inputs.package_managed_probe }}
         run: bash ci/build-ios.sh device
       - name: Native simulator compile
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.package_managed_probe }}
         run: bash ci/build-ios.sh simulator
       - name: Original Swift touch wrapper host tests
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.package_managed_probe }}
         run: swift test --package-path graphics
       - name: Native iOS simulator XCTest (no device evidence)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !inputs.package_managed_probe }}
         run: bash ci/test-ios.sh
       - name: Optional matching .NET SDK
-        if: ${{ !cancelled() && inputs.compile_dotnet_probe }}
+        if: ${{ success() && (inputs.compile_dotnet_probe || inputs.package_managed_probe) }}
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.405'
         env:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/tmli-dotnet10
       - name: Optional .NET 10 simulator and unsigned device-target compile
-        if: ${{ !cancelled() && inputs.compile_dotnet_probe }}
+        if: ${{ !cancelled() && inputs.compile_dotnet_probe && !inputs.package_managed_probe }}
         env:
           DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
         run: bash ci/build-dotnet-probe.sh
+      - name: Build original C# interpreter diagnostic for iPhone (unsigned, not JIT)
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.package_managed_probe }}
+        env:
+          DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+        run: bash ci/build-managed-package.sh
       - name: Native FNA3D iPhoneOS RGB diagnostic app bundle (no device run)
-        if: ${{ !cancelled() && (github.event_name == 'push' || inputs.compile_native_renderer_ios || inputs.package_native_rgb_probe) }}
+        if: ${{ !cancelled() && !inputs.package_managed_probe && (github.event_name == 'push' || inputs.compile_native_renderer_ios || inputs.package_native_rgb_probe) }}
         env:
           DEVELOPER_DIR: ${{ inputs.compile_dotnet_probe && '/Applications/Xcode_27.2.app/Contents/Developer' || '/Applications/Xcode_26.6.app/Contents/Developer' }}
           TMLI_FETCH_OFFICIAL: '1'
@@ -88,7 +99,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload unsigned original RGB diagnostic (manual only)
-        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.package_native_rgb_probe }}
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.package_native_rgb_probe && !inputs.package_managed_probe }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rgb-probe-arm64-unsigned-not-a-game
@@ -96,5 +107,17 @@ jobs:
             ${{ runner.temp }}/rgb-probe-package/TMLIRGBProbe-unsigned.ipa
             ${{ runner.temp }}/rgb-probe-package/README.txt
             ${{ runner.temp }}/rgb-probe-package/SHA256SUMS.txt
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload original unsigned managed diagnostic only
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.package_managed_probe }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: managed-probe-ios-arm64-unsigned-not-a-game
+          path: |
+            ${{ runner.temp }}/managed-probe-artifact/ManagedProbe-unsigned.ipa
+            ${{ runner.temp }}/managed-probe-artifact/README.txt
+            ${{ runner.temp }}/managed-probe-artifact/SHA256SUMS.txt
           retention-days: 7
           if-no-files-found: error

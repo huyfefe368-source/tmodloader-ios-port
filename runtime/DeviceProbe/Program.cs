@@ -46,7 +46,7 @@ public sealed class ProbeSceneDelegate : UIWindowSceneDelegate
             BackgroundColor = UIColor.SystemBackground,
             TextColor = UIColor.Label,
             Font = UIFont.SystemFontOfSize(17),
-            Text = DeviceReport.Render()
+            Text = "Starting managed diagnostic…"
         };
         view.AddSubview(report);
         var safeArea = view.SafeAreaLayoutGuide;
@@ -61,5 +61,6 @@ public sealed class ProbeSceneDelegate : UIWindowSceneDelegate
         var window = new UIWindow(windowScene) { RootViewController = panel };
         Window = window;
         window.MakeKeyAndVisible();
+        report.Text = DeviceReport.GetOrRun();
     }
 }

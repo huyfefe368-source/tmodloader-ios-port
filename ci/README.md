@@ -44,3 +44,16 @@ The workflow uses one runner to reduce macOS queue pressure. It logs actual Xcod
 The managed ios-arm64 device-target product is temporary. CI retains logs, architecture, Mach-O platform and executable SHA-256 only; no signed package or device runtime evidence is produced.
 
 Push builds also compile and link the native FNA3D/Vulkan iPhoneOS ARM64 probe using the reviewed public SDL2/MoltenVK dependencies. This sequential step runs within the same selected macOS job (native default Intel Xcode 26.6, optional managed Xcode 27.2); manual native-only builds can opt in via `compile_native_renderer_ios`. Text-only native evidence is retained, not the dependency archives or binary. See graphics/ios-native-compile/README.md; no scene lifecycle, device run, JIT or actual game is certified.
+
+### Original managed device experiment (manual artifact)
+Use the single existing job with only `package_managed_probe=true`. It builds
+the pinned .NET iOS SDK host and an independent, original IL sample; no
+Terraria, FNA, third-party mod, user library or private input enters this job.
+The public manual artifact is `managed-probe-ios-arm64-unsigned-not-a-game`:
+one unsigned IPA, README, SHA256SUMS. The application must be normally signed
+and provisioned before installing on a compatible physical iPhone. The IL
+sample ships inside the bundle and the controlled path uses the interpreter,
+not native iOS JIT. A successful package proves neither IL execution nor
+device startup; inspect the on-device report. Simulator/host results do not
+establish either one. Original/redistributable runtime notices accompany the
+app. No signatures or account credentials are requested by CI.

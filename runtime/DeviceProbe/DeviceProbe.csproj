@@ -12,8 +12,8 @@
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">ios-arm64</RuntimeIdentifier>
   </PropertyGroup>
 
-  <!-- Dynamic IL is compiled only into the documented Intel simulator build.
-       It is absent from the physical iOS and ARM64 simulator build. -->
+  <!-- Dynamic method emission is only compiled into the Intel simulator probe.
+       The optional physical device test instead loads our own fixed bundled IL. -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'ios-arm64'">
     <DefineConstants>$(DefineConstants);TML_IOS_DEVICE</DefineConstants>
   </PropertyGroup>
@@ -25,5 +25,13 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../ManagedBoundary/ManagedBoundary.csproj" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'ios-arm64' and '$(TMLIProbeFixtureDir)' != ''">
+    <UseInterpreter>true</UseInterpreter>
+    <DefineConstants>$(DefineConstants);TMLI_BUNDLED_FIXTURE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'ios-arm64' and '$(TMLIProbeFixtureDir)' != ''">
+    <BundleResource Include="$(TMLIProbeFixtureDir)/managed-fixture.ilbin" LogicalName="managed-fixture.ilbin" />
+    <BundleResource Include="$(TMLIProbeFixtureDir)/managed-fixture.sha256" LogicalName="managed-fixture.sha256" />
   </ItemGroup>
 </Project>

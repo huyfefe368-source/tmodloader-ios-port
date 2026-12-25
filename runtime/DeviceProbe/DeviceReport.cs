@@ -10,7 +10,7 @@ namespace TmlIos.DeviceProbe;
 
 public static class DeviceReport
 {
-    public static string Render()
+    private static string Render(out bool baselinePassed)
     {
         bool supported = RuntimeFeature.IsDynamicCodeSupported;
         bool compiled = RuntimeFeature.IsDynamicCodeCompiled;
@@ -18,6 +18,7 @@ public static class DeviceReport
         int[] values = { Arithmetic(2), Arithmetic(-4), Arithmetic(0) };
         bool arithmeticOk = values.SequenceEqual(new[] { 13, -5, 7 });
         string boundary = InspectManagedBoundary();
+        baselinePassed = arithmeticOk && boundary.StartsWith("PASS", StringComparison.Ordinal);
 
 #if TML_X64_SIMULATOR
         string target = "Intel iOS simulator build";
@@ -27,7 +28,7 @@ public static class DeviceReport
         string dynamicProbe = "SKIPPED: platform does not permit native dynamic code.";
 #elif TML_IOS_DEVICE
         string target = "iOS physical-device build";
-        string dynamicProbe = "BLOCKED: standard iOS device runtime does not permit native dynamic code.";
+        string dynamicProbe = "NOT ATTEMPTED: no generated native code in this physical-device probe.";
 #else
         string target = "Unknown build target";
         string dynamicProbe = "SKIPPED: unrecognized target.";
@@ -58,7 +59,7 @@ public static class DeviceReport
                 " (" + string.Join(", ", values) + ")",
             "The ordinary arithmetic is NOT evidence of JIT.",
             "Ordinary static managed assembly + public native callback: " + boundary,
-            "This is not dynamic mod loading, FNA, or native JIT.",
+            "This static boundary does not demonstrate mod loading, FNA, or native JIT.",
             "",
             "Generated arithmetic probe: " + dynamicProbe,
             "",
@@ -66,6 +67,71 @@ public static class DeviceReport
             "Mandatory device JIT release gate: NOT MET",
             "An interpreter or simulator is not native device JIT."
         });
+    }
+
+    // Keep a single fixture invocation per process; a new process gets a new
+    // report. Reconnecting a scene must not preload or invoke it twice.
+    private static readonly Lazy<string> Capture = new(RunOnce);
+    public static string GetOrRun() => Capture.Value;
+
+    private static string RunOnce()
+    {
+        string name = $"managed-probe-{Guid.NewGuid():N}.txt";
+        var lines = new List<string>();
+        StreamWriter? writer = null;
+        try
+        {
+            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            Directory.CreateDirectory(docs);
+            writer = new StreamWriter(new FileStream(Path.Combine(docs, name), FileMode.CreateNew,
+                FileAccess.Write, FileShare.Read)) { AutoFlush = true };
+        }
+        catch (Exception ex)
+        {
+            lines.Add("Could not create Files report: " + ex.GetType().Name);
+        }
+
+        void Record(string text)
+        {
+            lines.Add(text);
+            if (writer == null) return;
+            try { writer.WriteLine(text); }
+            catch (Exception ex)
+            {
+                lines.Add("Report persistence failed: " + ex.GetType().Name);
+                try { writer.Dispose(); } catch { }
+                writer = null;
+            }
+        }
+
+        try
+        {
+            Record("ORIGINAL MANAGED DEVICE DIAGNOSTIC / NOT TERRARIA");
+            Record("Started UTC: " + DateTimeOffset.UtcNow.ToString("O"));
+            Record("Report: Files > On My iPhone > this app > " + name);
+            Record("STARTED: ordinary C# scene callback entered (not a fixture pass).");
+            Record(Render(out bool baseOk));
+#if TMLI_BUNDLED_FIXTURE
+            Record("Build: official .NET 10 Mono device interpreter enabled; not native JIT.");
+            string? resources = Foundation.NSBundle.MainBundle.ResourcePath;
+            bool loaded = resources != null && FixtureLoader.Run(resources, Record);
+            if (resources == null) Record("FAIL: app bundle has no resource path.");
+            Record(baseOk && loaded
+                ? "FINAL MANAGED FIXTURE PASS (startup, native callback, runtime-loaded bundled IL)."
+                : "FINAL MANAGED FIXTURE FAIL. See individual stages above.");
+#else
+            Record("FIXTURE SKIPPED: this build does not include the optional owned IL sample.");
+            Record(baseOk ? "FINAL STATIC BASELINE PASS; dynamic loading not tested."
+                          : "FINAL STATIC BASELINE FAIL; dynamic loading not tested.");
+#endif
+            Record("No engine, game, mod compatibility or physical native JIT demonstrated.");
+        }
+        catch (Exception ex)
+        {
+            Record("FINAL MANAGED FIXTURE FAIL: " + ex.GetType().Name + ": " + ex.Message);
+        }
+        finally { try { writer?.Dispose(); } catch { } }
+        return string.Join("\n", lines);
     }
 
     private static int Arithmetic(int x) => 3 * x + 7;
