@@ -1,17 +1,78 @@
+import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 
 @MainActor
 final class ImportViewModel: ObservableObject {
     @Published private(set) var records: [ImportedSource] = []
+    @Published private(set) var selectedImportID: UUID?
     @Published private(set) var isBusy = false
     @Published private(set) var feedback: String?
+    @Published private(set) var inspection: GameDataInspection?
+    @Published private(set) var inspectionFeedback: String?
 
-    private let store = SourceImportStore()
+    private let store: SourceImportStore
+    let status: PortStatus
+
+    // Intentionally nil in this scaffold. No dynamic loading or fake launch.
+    // A future verified native engine must supply a real, supported adapter.
+    private let launchAction: (@MainActor (ImportedSource) async throws -> Void)?
+
+    init(store: SourceImportStore = SourceImportStore(),
+         status: PortStatus = .scaffold,
+         launchAction: (@MainActor (ImportedSource) async throws -> Void)? = nil) {
+        self.store = store
+        self.status = status
+        self.launchAction = launchAction
+    }
+
+    var selectedRecord: ImportedSource? {
+        records.first { $0.id == selectedImportID }
+    }
+
+    var launchGate: LauncherGate {
+        LauncherGate(status: status, selectedImportID: selectedRecord?.id,
+                     launchAdapterAvailable: launchAction != nil)
+    }
+
+    private func clearInspection() {
+        inspection = nil
+        inspectionFeedback = nil
+    }
+
+    func inspectSelectedData() async {
+        guard !isBusy, let record = selectedRecord else { return }
+        isBusy = true
+        inspection = nil
+        inspectionFeedback = "Đang kiểm tra bản sao cục bộ…"
+        defer { isBusy = false }
+        do {
+            let report = try await store.inspectGameData(id: record.id)
+            guard selectedRecord?.id == record.id else { clearInspection(); return }
+            inspection = report
+            inspectionFeedback = nil
+        } catch {
+            inspection = nil
+            inspectionFeedback = (error as? GameDataValidationError)?.errorDescription ??
+                (error as? SourceImportError)?.errorDescription ??
+                "Không thể kiểm tra bản sao cục bộ."
+        }
+    }
 
     func reload() async {
-        do { records = try await store.listImports() }
-        catch { feedback = "Không thể đọc danh sách bản sao cục bộ." }
+        guard !isBusy else { return }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            records = try await store.listImports()
+            selectedImportID = try await store.selectedImportID()
+            clearInspection()
+        } catch {
+            records = []
+            selectedImportID = nil
+            clearInspection()
+            feedback = "Không thể đọc danh sách bản sao cục bộ."
+        }
     }
 
     func importItems(_ urls: [URL]) async {
@@ -21,11 +82,32 @@ final class ImportViewModel: ObservableObject {
         defer { isBusy = false }
         do {
             let record = try await store.importItems(urls)
-            records = try await store.listImports()
-            feedback = "Đã sao chép \(record.fileCount) tệp. Không có tệp nào được thực thi."
+            records.insert(record, at: 0)
+            do {
+                try await store.selectImport(id: record.id)
+                selectedImportID = record.id
+                clearInspection()
+                feedback = "Đã sao chép \(record.fileCount) tệp và chọn bản sao này. Chưa xác minh khả năng chơi."
+            } catch {
+                feedback = "Đã sao chép \(record.fileCount) tệp, nhưng chưa lưu được lựa chọn nguồn."
+            }
         } catch {
             feedback = (error as? SourceImportError)?.errorDescription ??
                 "Không thể sao chép. Kiểm tra quyền đọc và dung lượng trống."
+        }
+    }
+
+    func select(_ record: ImportedSource) async {
+        guard !isBusy, records.contains(where: { $0.id == record.id }) else { return }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            try await store.selectImport(id: record.id)
+            if selectedImportID != record.id { clearInspection() }
+            selectedImportID = record.id
+            feedback = "Đã lưu lựa chọn nguồn cục bộ."
+        } catch {
+            feedback = "Không thể lưu lựa chọn nguồn."
         }
     }
 
@@ -35,18 +117,59 @@ final class ImportViewModel: ObservableObject {
         defer { isBusy = false }
         do {
             try await store.removeImport(id: record.id)
-            records = try await store.listImports()
+            records.removeAll { $0.id == record.id }
+            if selectedImportID == record.id {
+                selectedImportID = nil
+                clearInspection()
+            }
             feedback = "Đã xóa bản sao cục bộ. Tệp nguồn không thay đổi."
         } catch {
             feedback = "Không thể xóa bản sao cục bộ."
         }
     }
 
+    func play() async {
+        guard !isBusy else { return }
+        guard launchGate.canPlay, let record = selectedRecord, let launchAction else {
+            feedback = "Chưa đủ điều kiện chạy game. Không có game nào được mở."
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+        // Re-resolve the active UUID and committed record immediately before
+        // a future real adapter. The separate preflight is not an ownership
+        // or runtime gate and a passing result never changes PortStatus.
+        let confirmed: ImportedSource
+        do {
+            let active = try await store.selectedImportID()
+            let fresh = try await store.listImports()
+            guard active == record.id,
+                  let current = fresh.first(where: { $0.id == record.id }),
+                  current == record else {
+                records = fresh
+                selectedImportID = nil
+                clearInspection()
+                feedback = "Bản sao đang chọn không còn hợp lệ."
+                return
+            }
+            _ = try await store.inspectGameData(id: current.id)
+            confirmed = current
+        } catch {
+            records = []
+            selectedImportID = nil
+            clearInspection()
+            feedback = "Không thể kiểm tra lại bản sao trước khi khởi chạy."
+            return
+        }
+        do { try await launchAction(confirmed) }
+        catch { feedback = "Bộ chạy game báo lỗi. Không thể khởi chạy." }
+    }
+
     func pickerFailed(_ error: Error) {
         if (error as NSError).code == NSUserCancelledError {
             feedback = "Đã hủy chọn tệp."
         } else {
-            feedback = "Không thể mở mục đã chọn trong Tệp."
+            feedback = "Không thể mở mục đã chọn trong Tệp. Thử chọn tệp riêng lẻ."
         }
     }
 }
@@ -60,43 +183,103 @@ struct ContentView: View {
     @State private var selectedForDeletion: ImportedSource?
     @State private var confirmDeletion = false
 
-    private let status = PortStatus.scaffold
+    private var status: PortStatus { model.status }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: 9) {
-                        Label("KHUNG PORT THỬ NGHIỆM", systemImage: "hammer")
+                        Label("LAUNCHER THỬ NGHIỆM", systemImage: "gamecontroller")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
                         Text("tModLoader iOS Lab")
                             .font(.title2.bold())
-                        Text("Bản nghiên cứu cộng đồng, không phải Terraria hoặc tModLoader đang chạy.")
-                        Label("Chưa thể chơi", systemImage: "lock.circle")
-                            .font(.headline)
-                            .foregroundStyle(.orange)
+                        Text("Dự án port độc lập. Bản dựng này chưa chứa engine Terraria/tModLoader đang chạy.")
+                        if let record = model.selectedRecord {
+                            Label("Nguồn đang chọn", systemImage: "checkmark.circle")
+                                .font(.subheadline.weight(.semibold))
+                            Text(record.names.joined(separator: ", "))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            Text("\(record.fileCount) tệp · Chưa xác minh dữ liệu game")
+                                .font(.caption)
+                        } else {
+                            Label("Chưa chọn nguồn cục bộ", systemImage: "folder")
+                                .font(.subheadline)
+                        }
+                        Button {
+                            Task { await model.play() }
+                        } label: {
+                            Label("Chơi Terraria", systemImage: "play.fill")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(model.isBusy || !model.launchGate.canPlay)
+                        .accessibilityHint(model.launchGate.canPlay ?
+                            "Mở bộ chạy game đã được xác minh" :
+                            "Chưa thể chơi vì còn điều kiện bên dưới")
+                        if !model.launchGate.canPlay {
+                            Label("Chưa thể chơi", systemImage: "lock.circle")
+                                .font(.headline)
+                                .foregroundStyle(.orange)
+                            Text("Cần hoàn thành \(model.launchGate.blockers.count) điều kiện đang thiếu.")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .padding(.vertical, 5)
                 }
 
-                Section("Điều kiện thực thi") {
-                    statusRow("JIT", value: status.jitRequired ? "Bắt buộc · chưa xác minh" : "Tùy chọn")
+                Section("Phiên bản và điều kiện thực thi") {
+                    statusRow("Terraria mục tiêu", value: PortStatus.targetTerrariaVersion + " · mốc ban đầu")
+                    statusRow("tModLoader", value: "Chưa tích hợp")
+                    Text("Phiên bản mục tiêu không phải phiên bản đã phát hiện trong tệp nhập.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    statusRow("JIT", value: status.authorizedJitVerified ? "Đã xác minh" : "Bắt buộc · chưa xác minh")
                     statusRow("Runtime quản lý", value: status.managedEngineLinked ? "Đã liên kết" : "Chưa liên kết")
                     statusRow("Tệp game", value: status.lawfulGameFilesVerified ? "Đã xác minh tương thích" : "Chưa xác minh")
                     statusRow("Đồ họa", value: status.graphicsBridgeReady ? "Sẵn sàng" : "Chưa tích hợp")
+                    statusRow("Bộ chạy thật", value: model.launchGate.launchAdapterAvailable ? "Có bộ chạy" : "Chưa có")
                     Text("Việc biên dịch giao diện native hoặc nhập tệp thành công không chứng minh JIT, engine hay mod đã hoạt động. Không có cơ chế tự mở JIT hoặc tải mã thực thi.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
 
-                Section("Nhập nguồn từ Tệp") {
+                Section("Kiểm tra dữ liệu đang chọn") {
+                    Text("Có thể kiểm tra thư mục Content đã nhập, hoặc thư mục gốc chứa Content trực tiếp và tml-data.json tùy chọn. Kiểm tra chỉ dữ liệu trong Content và danh mục, không chạy tệp khác.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Button {
+                        Task { await model.inspectSelectedData() }
+                    } label: {
+                        Label("Kiểm tra bản sao đang chọn", systemImage: "checkmark.shield")
+                    }
+                    .disabled(model.isBusy || model.selectedRecord == nil)
+                    if let report = model.inspection {
+                        statusRow("Cấu trúc", value: report.assessment == .layoutOnly ?
+                                  "Có bố cục tối thiểu" : "Khớp danh mục SHA-256")
+                        statusRow("Phiên bản khai báo", value: report.declaredVersion ?? "Chưa khai báo")
+                        statusRow("Mốc yêu cầu", value: report.expectedVersion)
+                        Text("\(report.fileCount) tệp dữ liệu · \(ByteCountFormatter.string(fromByteCount: report.byteCount, countStyle: .file))")
+                            .font(.footnote)
+                        Text("Chỉ kiểm tra bố cục và danh mục do người dùng cung cấp. Không xác minh phiên bản thực, quyền sử dụng, khả năng tương thích engine, JIT hay mở khóa Chơi.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else if let feedback = model.inspectionFeedback {
+                        Text(feedback)
+                            .font(.footnote)
+                    }
+                }
+
+                Section("Nhập nguồn từ Drive hoặc Tệp") {
                     Toggle("Tôi có quyền sử dụng các tệp này", isOn: $ownsFiles)
                     Button {
                         selectFolder = true
                         showPicker = true
                     } label: {
-                        Label("Chọn thư mục", systemImage: "folder.badge.plus")
+                        Label("Chọn thư mục trong Tệp", systemImage: "folder.badge.plus")
                     }
                     .disabled(!ownsFiles || model.isBusy)
                     Button {
@@ -107,6 +290,9 @@ struct ContentView: View {
                     }
                     .disabled(!ownsFiles || model.isBusy)
 
+                    Text("Nếu Drive xuất hiện trong Vị trí của ứng dụng Tệp, anh chọn thư mục cá nhân đã có quyền sử dụng. Nếu nhà cung cấp không cho chọn cả thư mục, chọn nhiều tệp riêng lẻ trong Tệp. Launcher không nhận hoặc lưu link Drive.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                     Text("Chỉ sao chép mục anh chủ động chọn vào vùng lưu trữ riêng của ứng dụng. Không truy cập tệp của app khác, không nhập IPA/gói app, không giải nén hay chạy tệp nén. Tệp ẩn bên trong thư mục được bỏ qua.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -131,7 +317,9 @@ struct ContentView: View {
                     }
                     ForEach(model.records) { record in
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(record.names.joined(separator: ", "))
+                            Label(record.names.joined(separator: ", "),
+                                  systemImage: model.selectedRecord?.id == record.id ?
+                                      "checkmark.circle.fill" : "folder")
                                 .font(.headline)
                                 .lineLimit(3)
                             Text("\(record.fileCount) tệp · \(ByteCountFormatter.string(fromByteCount: record.byteCount, countStyle: .file))")
@@ -140,10 +328,22 @@ struct ContentView: View {
                             Text(record.importedAt.formatted(date: .abbreviated, time: .shortened))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                            if model.selectedRecord?.id == record.id {
+                                Text("Đang dùng làm nguồn · lưu cục bộ")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Button("Dùng bản sao này") {
+                                    Task { await model.select(record) }
+                                }
+                                .buttonStyle(.borderless)
+                                .disabled(model.isBusy)
+                            }
                             Button("Xóa bản sao", role: .destructive) {
                                 selectedForDeletion = record
                                 confirmDeletion = true
                             }
+                            .buttonStyle(.borderless)
                             .disabled(model.isBusy)
                         }
                         .padding(.vertical, 3)
@@ -160,7 +360,7 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Phòng thử nghiệm port")
+            .navigationTitle("Launcher")
             .navigationBarTitleDisplayMode(.inline)
             .task { await model.reload() }
             .fileImporter(

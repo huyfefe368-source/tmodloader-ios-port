@@ -14,6 +14,14 @@ This directory is an unofficial native iOS preparation/diagnostic app, not a run
 
 - For real-device native scaffold builds, choose a unique bundle identifier and configure a valid Apple development team/signing profile in Xcode. Placeholder identifiers are intentionally deterministic; no credentials or entitlements are supplied. Simulator compilation is not JIT or device verification.
 
+## Native launcher and personal Files/Drive import
+
+The launcher shows the initial Terraria compatibility target (1.4.4.9), the selected private copy and every real launch prerequisite. Play remains disabled: this repository has no linked Terraria/tModLoader engine or supported execution adapter, and no verified device JIT. Neither a file receipt nor a declared version makes Play available.
+
+If a user's own Drive provider is available in iOS Files, select the licensed user's own directory there, or choose individual files if the provider does not support directory selection. No Drive URL, credential or remote download is used by the launcher. The committed local copy and its selected UUID persist across app restarts; choosing another existing copy or deleting one does not modify the original provider files.
+
+The optional **Inspect selected copy** action checks only a committed copy currently selected by UUID. It reports minimal Content layout or agreement with the user-authored manifest/hash list, and the declared version when present. It does not verify actual game version, ownership, runtime compatibility or JIT, and never changes the Play gate. Results are transient and cleared if a different copy is selected or the launcher reloads.
+
 ## Native Files import
 
 The user must confirm rights and explicitly choose files/folders via the system Files picker. The app uses the selected security-scoped URL and coordinated read, copies ordinary visible files into Application Support/SourceImports in its own sandbox, and stores a small local manifest (names/count/date/bytes only). It does not persist source URLs, traverse links, extract archives, open app packages, send files anywhere, or load executable code. App/backup/signing packages are rejected; hidden directory contents are skipped. Each batch is bounded to 20 selections, 20,000 entries, 1 GB and depth 32. An unsuccessful batch is removed; the source is unchanged. Deletion explicitly targets a manifest-verified private copy only.

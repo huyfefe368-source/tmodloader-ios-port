@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "repository": "https://github.com/tModLoader/tModLoader",
+    "releaseTag": "v2026.10.3.1",
+    "commit": "34c42cdbe34c8f7c4eff72d318710768acd31928",
+    "baseVersion": "1.4.4.9",
+    "targetFramework": "net8.0"
+  },
+  "gitlinks": [
+    {
+      "path": "FNA",
+      "parent": "",
+      "gitlink": "FNA",
+      "repository": "https://github.com/tModLoader/FNA.git",
+      "commit": "2d16be6c66ffa9a157ff1bb50ffe215558b40394"
+    },
+    {
+      "path": "FNA/lib/SDL2-CS",
+      "parent": "FNA",
+      "gitlink": "lib/SDL2-CS",
+      "repository": "https://github.com/flibitijibibo/SDL2-CS",
+      "commit": "e4afbb848586fca530b6538320f799f81a18b941"
+    },
+    {
+      "path": "FNA/lib/FAudio",
+      "parent": "FNA",
+      "gitlink": "lib/FAudio",
+      "repository": "https://github.com/FNA-XNA/FAudio",
+      "commit": "221bfe4383542f5e8ccc7bc97db968c7068f86e3"
+    },
+    {
+      "path": "FNA/lib/FNA3D",
+      "parent": "FNA",
+      "gitlink": "lib/FNA3D",
+      "repository": "https://github.com/FNA-XNA/FNA3D",
+      "commit": "a5b6c07b89fd48cf64e310d86f0be3108e76f21b"
+    },
+    {
+      "path": "FNA/lib/Theorafile",
+      "parent": "FNA",
+      "gitlink": "lib/Theorafile",
+      "repository": "https://github.com/FNA-XNA/Theorafile",
+      "commit": "9cddd3fb0d4ebc0b2b253e8c976ae6b95e8aec5d"
+    },
+    {
+      "path": "FNA/lib/FNA3D/MojoShader",
+      "parent": "FNA/lib/FNA3D",
+      "gitlink": "MojoShader",
+      "repository": "https://github.com/icculus/mojoshader",
+      "commit": "5c5cf69f4737b394147095b7d97400c8c744e124"
+    },
+    {
+      "path": "FNA/lib/FNA3D/Vulkan-Headers",
+      "parent": "FNA/lib/FNA3D",
+      "gitlink": "Vulkan-Headers",
+      "repository": "https://github.com/KhronosGroup/Vulkan-Headers",
+      "commit": "85470b32ad5d0d7d67fdf411b6e7b502c09c9c52"
+    }
+  ],
+  "apiFacts": {
+    "fna3dVersion": "23.10.0",
+    "sdlMajor": 2,
+    "sdlMinVersion": "2.26.0",
+    "vulkanHeaderVersion": "1.2.165",
+    "iosProject": "FNA/lib/FNA3D/Xcode-iOS/FNA3D.xcodeproj",
+    "iosBackend": "Vulkan via MoltenVK on public Apple Metal APIs",
+    "nativeMetalOrSdlGpuBackendAvailableAtPin": false,
+    "mojoShaderSpirvProfile": true,
+    "mojoShaderMetalProfile": false
+  },
+  "independentNativeDependencies": {
+    "sdl2": {
+      "candidateTag": "release-2.28.2",
+      "candidateCommit": "031912c4b6c5db80b443f04aa56fec3e4e645153",
+      "repository": "https://github.com/libsdl-org/SDL",
+      "status": "official-tag-identity-verified; candidate-not-an-upstream-gitlink; iOS build unverified"
+    },
+    "moltenVK": {
+      "repository": "https://github.com/KhronosGroup/MoltenVK",
+      "status": "required for pinned iOS Vulkan backend; exact compatible public SDK build to be selected and validated on macOS; not a tML/FNA gitlink"
+    }
+  },
+  "verification": {
+    "officialGitTreeMetadataVerified": true,
+    "sourceMarkerInspectionVerified": true,
+    "nativeIosCompilationVerified": false,
+    "nativeIosRenderingVerified": false,
+    "physicalDeviceJitVerified": false,
+    "gamePortReady": false,
+    "includesGameAssets": false
+  }
+}

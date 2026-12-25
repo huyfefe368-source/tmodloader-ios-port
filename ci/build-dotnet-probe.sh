@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Optional simulator-only managed diagnostic. Does not compile/install a handset
-# .NET app or change any JIT permissions. Uses Microsoft's supported workload.
+# Optional managed simulator and unsigned device-target compile diagnostics.
+# Never signs, installs or changes JIT permissions. Uses Microsoft's supported workload.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${RUNNER_TEMP:=${TMPDIR:-/tmp}}"
@@ -43,3 +43,32 @@ ditto -c -k --keepParent "$app" "$out/dotnet-simulator-compile-only-app.zip"
 unzip -tq "$out/dotnet-simulator-compile-only-app.zip"
 ( cd "$out"; shasum -a 256 dotnet-simulator-compile-only-app.zip > SHA256SUMS )
 echo "Optional managed diagnostic simulator compile: PASS. Physical native JIT, device signing/install, and gameplay: NOT VERIFIED." | tee "$out/STATUS.txt"
+
+# Compile the ordinary managed device target separately. No installable package.
+device_out="$out/device"
+device_src="$selection/device-src"
+mkdir -p "$device_out" "$device_src"
+printf '%s\n' 'Managed ios-arm64 device-target compile: NOT VERIFIED; inspect build log.' > "$device_out/STATUS.txt"
+cp "$root/runtime/DeviceProbe/"{DeviceProbe.csproj,Program.cs,DeviceReport.cs,Info.plist} "$device_src/"
+xcrun --sdk iphoneos --show-sdk-version | tee "$device_out/sdk.txt"
+dotnet build "$device_src/DeviceProbe.csproj" -c Release -r ios-arm64 \
+  -p:EnableCodeSigning=false -p:BuildIpa=false -p:ArchiveOnBuild=false \
+  2>&1 | tee "$device_out/build.log"
+app="$(python3 - "$device_src/bin/Release" <<'PYDEVICE'
+from pathlib import Path
+import sys
+base = Path(sys.argv[1])
+found = [p for p in base.glob("net10.0-ios*/ios-arm64/DeviceProbe.app") if p.is_dir()]
+if len(found) != 1:
+    sys.exit("Expected exactly one fresh ios-arm64 DeviceProbe.app")
+print(found[0])
+PYDEVICE
+)"
+exe="$(python3 "$root/ci/verify_product.py" "$app" --platform device --kind managed)"
+xcrun lipo -archs "$exe" | tee "$device_out/architectures.txt"
+[[ "$(cat "$device_out/architectures.txt")" == arm64 ]]
+xcrun otool -arch arm64 -l "$exe" > "$device_out/load-commands.txt"
+awk '$1=="cmd"{v=($2=="LC_BUILD_VERSION")} v&&$1=="platform"{n++;if($2!="2"&&toupper($2)!="IOS")bad=1;v=0} END{exit !(n==1&&!bad)}' "$device_out/load-commands.txt"
+[[ -z "$(find "$device_src" \( -name '*.ipa' -o -name '*.xcarchive' \) -print -quit)" ]]
+shasum -a 256 "$exe" | awk '{print $1}' > "$device_out/executable.sha256"
+printf '%s\n' 'Managed ios-arm64 device-target compile: PASS (not signed or installed; no native JIT/device/gameplay proof; binary not distributed)' | tee "$device_out/STATUS.txt"

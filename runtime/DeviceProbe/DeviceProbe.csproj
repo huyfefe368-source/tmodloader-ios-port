@@ -14,6 +14,9 @@
 
   <!-- Dynamic IL is compiled only into the documented Intel simulator build.
        It is absent from the physical iOS and ARM64 simulator build. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'ios-arm64'">
+    <DefineConstants>$(DefineConstants);TML_IOS_DEVICE</DefineConstants>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'iossimulator-x64'">
     <DefineConstants>$(DefineConstants);TML_X64_SIMULATOR</DefineConstants>
   </PropertyGroup>

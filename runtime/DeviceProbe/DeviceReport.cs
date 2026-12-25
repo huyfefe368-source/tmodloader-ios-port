@@ -23,9 +23,17 @@ public static class DeviceReport
 #elif TML_ARM64_SIMULATOR
         string target = "ARM64 iOS simulator build";
         string dynamicProbe = "SKIPPED: platform does not permit native dynamic code.";
-#else
+#elif TML_IOS_DEVICE
         string target = "iOS physical-device build";
         string dynamicProbe = "BLOCKED: standard iOS device runtime does not permit native dynamic code.";
+#else
+        string target = "Unknown build target";
+        string dynamicProbe = "SKIPPED: unrecognized target.";
+#endif
+#if DEBUG
+        const string configuration = "Debug";
+#else
+        const string configuration = "Release";
 #endif
 
         return string.Join("\n", new[]
@@ -34,6 +42,9 @@ public static class DeviceReport
             "Not Terraria or a full mod loader",
             "",
             "Target: " + target,
+            "Build configuration: " + configuration,
+            "Runtime identifier: " + RuntimeInformation.RuntimeIdentifier,
+            "OperatingSystem.IsIOS: " + OperatingSystem.IsIOS(),
             "Framework: " + RuntimeInformation.FrameworkDescription,
             "OS: " + RuntimeInformation.OSDescription,
             "OS architecture: " + RuntimeInformation.OSArchitecture,

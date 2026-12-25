@@ -7,7 +7,7 @@ name: iOS portability lab — compile and tests
     inputs:
       compile_dotnet_probe:
         type: boolean
-        description: Optional supported .NET iOS simulator diagnostic compile (not device JIT)
+        description: Optional managed simulator and device-target compile diagnostics (not JIT)
         default: false
 permissions:
   contents: read
@@ -32,6 +32,7 @@ jobs:
           python3 ci/validate_source.py --root . --tracked
           python3 -m unittest discover -s ci -p 'test_*.py' -v
           python3 -m unittest discover -s tests -v
+          (cd graphics/legacy-probe && python3 -m unittest -v)
       - name: Original C touch state host tests
         run: bash graphics/test-host.sh
       - name: Report selected Xcode
@@ -54,7 +55,7 @@ jobs:
           dotnet-version: '10.0.405'
         env:
           DOTNET_INSTALL_DIR: ${{ runner.temp }}/tmli-dotnet10
-      - name: Optional supported .NET 10 simulator diagnostic compile
+      - name: Optional .NET 10 simulator and unsigned device-target compile
         if: ${{ !cancelled() && inputs.compile_dotnet_probe }}
         env:
           DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
