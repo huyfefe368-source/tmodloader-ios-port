@@ -60,3 +60,22 @@ not native iOS JIT. A successful package proves neither IL execution nor
 device startup; inspect the on-device report. Simulator/host results do not
 establish either one. Original/redistributable runtime notices accompany the
 app. No signatures or account credentials are requested by CI.
+
+### Optional same-process managed FNA3D ABI diagnostic
+
+In a manual dispatch set both package_managed_probe=true and
+include_fna_bridge=true; leave other inputs off. One Intel macOS runner builds
+the verified FNA3D iPhoneOS framework from the locked native dependency sources,
+then embeds it via the ordinary .NET iOS NativeReference before packaging.
+No device signing, game, content or JIT implementation is included. No second
+SDL application entry point is linked. The embedded native archive inventory
+is restricted to the audited flat FNA3D framework; the native binary and its
+linked install name, platform, minimum OS, identity, 81 exports, app runpath
+and SHA-256 are checked rather than assuming a nested directory is a framework.
+The IPA includes managed and native license inventories (five and 37 texts,
+respectively), in separate namespaces; SDL2's RGB scene patch is not used by
+this ABI check. The output artifact is
+managed-fna-probe-ios-arm64-unsigned-not-a-game/ManagedFnaProbe-unsigned.ipa.
+The physical iPhone check uses ordinary valid signing for the framework and app.
+It tests an in-process C# call to the actual FNA3D library and reverse PNG/stream
+callbacks; it does not test managed GPU presentation, game launch or native JIT.

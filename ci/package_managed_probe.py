@@ -8,6 +8,7 @@ from pathlib import Path
 import plistlib
 import re
 import stat
+import struct
 import sys
 import zipfile
 
@@ -18,6 +19,11 @@ from verify_ios_binary import macho
 
 BASE='Payload/DeviceProbe.app/'
 NAME='ManagedProbe-unsigned.ipa'
+FNA_NAME='ManagedFnaProbe-unsigned.ipa'
+FW='FNA3D.framework'
+FRAMEWORK_INSTALL_NAME='@rpath/FNA3D.framework/FNA3D'
+MANAGED_NOTICE_SHA='0a5656dfeaffe35ef75ce4d80c65e9cf59528cb79e544a0b6f54ccb67e22ec82'
+
 TOTAL_LIMIT=250_000_000
 FILE_LIMIT=95_000_000
 HEX64=re.compile(r'[a-f0-9]{64}\Z')
@@ -56,12 +62,54 @@ def collect_notices(directory):
     if len(entries)<5 or {p.name for p in directory.iterdir()}!=set(files): raise ValueError('incomplete/extra runtime notice')
     return files
 
-def app_files(app,fixture):
+def load_strings(data, command, minimum):
+    # Only call after macho() verifies every load command's outer bounds.
+    result=[]
+    pos=32
+    for _ in range(struct.unpack_from('<I',data,16)[0]):
+        cmd,size=struct.unpack_from('<II',data,pos)
+        if cmd==command:
+            if size<minimum:raise ValueError('short string command')
+            off=struct.unpack_from('<I',data,pos+8)[0]
+            if not minimum<=off<size:raise ValueError('bad Mach-O string offset')
+            cstr=data[pos+off:pos+size]
+            if b'\x00' not in cstr:raise ValueError('unterminated Mach-O string')
+            result.append(cstr.split(b'\x00',1)[0].decode('utf-8'))
+        pos+=size
+    return result
+
+def framework_members(directory,source):
+    if directory.is_symlink() or not directory.is_dir() or {p.name for p in directory.iterdir()}!={FW}:
+        raise ValueError('expected exactly one audited embedded framework')
+    embedded=directory/FW
+    for fw in [embedded,source]:
+        if fw.name!=FW or fw.is_symlink() or not fw.is_dir() or {p.name for p in fw.iterdir()}!={'FNA3D','Info.plist'}:
+            raise ValueError('unexpected framework contents')
+    raw=read(embedded/'FNA3D');built=read(source/'FNA3D')
+    if raw!=built:raise ValueError('embedded and freshly built FNA3D binary differ')
+    info=macho(memoryview(raw),6)
+    if version(info['minos'])>(18,6,2):raise ValueError('wrong framework minimum')
+    if load_strings(raw,0xd,24)!=[FRAMEWORK_INSTALL_NAME]:raise ValueError('wrong framework install name')
+    iraw=read(embedded/'Info.plist')
+    for cfg in [plistlib.loads(iraw),plistlib.loads(read(source/'Info.plist'))]:
+        if (cfg.get('CFBundleIdentifier'),cfg.get('CFBundlePackageType'),cfg.get('CFBundleExecutable'))!=('org.tmli.lab.fna3d.framework','FMWK','FNA3D'):
+            raise ValueError('invalid FNA3D framework identity')
+    prefix='Frameworks/'+FW+'/'
+    return {prefix+'FNA3D':(raw,0o755),prefix+'Info.plist':(iraw,0o644)}
+
+def app_files(app,fixture,framework=None):
     if app.is_symlink() or app.name!='DeviceProbe.app' or not app.is_dir():
         raise ValueError('expected real DeviceProbe.app')
     files={}; inventory=[]; total=0; minimum=None
     for p in sorted(app.iterdir()):
         name=p.name
+        if name=='Frameworks' and framework is not None:
+            for rel,(raw,mode) in framework_members(p,framework).items():
+                total+=len(raw)
+                if total>TOTAL_LIMIT:raise ValueError('excessive app size')
+                files[BASE+rel]=(raw,mode)
+                inventory.append({'path':rel,'size':len(raw),'sha256':sha(raw)})
+            continue
         if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*',name):
             raise ValueError("unsafe app member")
         # Each supported SDK product is flat for this purpose. No copying
@@ -88,6 +136,11 @@ def app_files(app,fixture):
     required={'Info.plist','DeviceProbe','managed-fixture.ilbin','managed-fixture.sha256','DeviceProbe.dll','TmlIos.ManagedBoundary.dll','Microsoft.iOS.dll','System.Private.CoreLib.dll'}
     if not all(BASE+n in files for n in required):
         raise ValueError('missing diagnostic assemblies or fixture')
+    if framework is not None:
+        if BASE+'Frameworks/'+FW+'/FNA3D' not in files:raise ValueError('missing embedded FNA3D')
+        paths=set(load_strings(files[BASE+'DeviceProbe'][0],0x8000001c,12))
+        if not paths.intersection({'@executable_path/Frameworks','@loader_path/Frameworks'}):
+            raise ValueError('no app framework runpath')
     value=files[BASE+'managed-fixture.ilbin'][0]; recorded=files[BASE+'managed-fixture.sha256'][0].decode('ascii').strip()
     if value!=read(fixture,1_000_000) or not HEX64.fullmatch(recorded) or sha(value)!=recorded:
         raise ValueError('bundled IL fixture hash/bytes do not match the separately built original')
@@ -106,30 +159,49 @@ def write_zip(path,files):
             zi=z.getinfo(n)
             if zi.external_attr>>16 != stat.S_IFREG|mode or z.read(n)!=data:
                 raise ValueError('archive verification failed')
-def package(app,fixture,commit,out,notice_dir):
+def package(app,fixture,commit,out,notice_dir,*,framework=None,native_deps=None):
     if not re.fullmatch(r'[0-9a-f]{40}',commit):raise ValueError('invalid source revision')
     if not out.is_absolute() or out.resolve().is_relative_to(ROOT) or out.exists():
         raise ValueError('expected fresh external output directory')
-    files,inventory,minimum,fixture_hash=app_files(app,fixture)
+    bridge=framework is not None
+    if bridge!=(native_deps is not None):raise ValueError('framework/dependency pair required')
+    files,inventory,minimum,fixture_hash=app_files(app,fixture,framework)
+    package_name=FNA_NAME if bridge else NAME
+    managed_prefix='ThirdPartyNotices/Managed/' if bridge else 'ThirdPartyNotices/'
     notices=collect_notices(notice_dir)
     for n,data in notices.items():
         if not re.fullmatch(r'[A-Za-z0-9_.-]+',n) or not isinstance(data,bytes) or not data: raise ValueError('invalid notice')
-        files[BASE+'ThirdPartyNotices/'+n]=(data,0o644)
+        files[BASE+managed_prefix+n]=(data,0o644)
     toolchain=json.loads(notices['provenance.json'])
     if (toolchain.get('sdk'),toolchain.get('workloadSet'))!=('10.0.302','10.0.302.0'):
         raise ValueError('managed package and audited licenses use different toolchains')
     report={'sourceCommit':commit,'sdk':toolchain['sdk'],'workloadSet':toolchain['workloadSet'],'runtimeIdentifier':'ios-arm64','minimumOS':minimum,
             'fixtureSHA256':fixture_hash,'appInputs':inventory,'noticeSHA256':{n:sha(d) for n,d in notices.items()},
             'requiresDevelopmentSigning':True,'nativeJitVerified':False,'gameReady':False,'physicalDeviceRunVerified':False}
+    if bridge:
+        from package_rgb_probe import notices as verified_native_notices
+        if len(notices)!=6 or sha(notices['provenance.json'])!=MANAGED_NOTICE_SHA:raise ValueError('wrong managed inventory')
+        native,_,manifest_raw=verified_native_notices(native_deps,ROOT)
+        lock=read(ROOT/'graphics/ios-native-compile/ios-native-deps.lock.json')
+        for n,raw in {**native,'REFERENCE-NOTICE-INVENTORY.json':manifest_raw}.items():
+            files[BASE+'ThirdPartyNotices/Native/'+n]=(raw,0o644)
+        embedded=files[BASE+'Frameworks/'+FW+'/FNA3D'][0]
+        report.update(nativeFramework='Frameworks/FNA3D.framework/FNA3D',
+            freshlyBuiltFrameworkSHA256=sha(read(framework/'FNA3D')),embeddedFrameworkSHA256=sha(embedded),
+            nativeDependencyPins=json.loads(lock)['assets'],nativeLockSHA256=sha(lock),
+            nativeNoticeManifestSHA256=sha(manifest_raw),managedNoticeManifestSHA256=MANAGED_NOTICE_SHA,
+            nativeNoticeSHA256={n:sha(raw) for n,raw in native.items()},totalLicenseTexts=len(native)+len(notices)-1,
+            sdl2SceneAdapterApplied=False,managedFnaDeviceVerified=False,
+            noticeScope='Native and Managed reference manifests are historical constituent notice inventories. This combined app embeds FNA3D.framework, linked with pristine pinned SDL2-static, no SDL2main or RGB scene patch.')
     files[BASE+'ThirdPartyNotices/BUILD-PROVENANCE.json']=((json.dumps(report,indent=2,sort_keys=True)+'\n').encode(),0o644)
     out.mkdir(parents=True)
-    write_zip(out/NAME,files)
-    digest=sha(read(out/NAME,TOTAL_LIMIT))
-    (out/'SHA256SUMS.txt').write_text(f'{digest}  {NAME}\n',encoding='ascii')
-    (out/'README.txt').write_text(README,encoding='utf-8')
-    return {'artifact':NAME,'sha256':digest,'appMembers':len(inventory),'archiveMembers':len(files),'fixtureSHA256':fixture_hash,
+    write_zip(out/package_name,files)
+    digest=sha(read(out/package_name,TOTAL_LIMIT))
+    (out/'SHA256SUMS.txt').write_text(f'{digest}  {package_name}\n',encoding='ascii')
+    (out/'README.txt').write_text(README + ('\nThis build also calls FNA3D in the same .NET process and validates native image callbacks and RGBA data. It does not test a managed GPU frame. Valid development signing must include the embedded framework.\n' if bridge else ''),encoding='utf-8')
+    return {'artifact':package_name,'fnaFrameworkPackaged':bridge,'sha256':digest,'appMembers':len(inventory),'archiveMembers':len(files),'fixtureSHA256':fixture_hash,
             'requiresDevelopmentSigning':True,'nativeJitVerified':False,'gameReady':False,'physicalDeviceRunVerified':False}
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--app',type=Path,required=True);p.add_argument('--fixture',type=Path,required=True)
-    p.add_argument('--commit',required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--notice-dir',type=Path,required=True);a=p.parse_args()
-    print(json.dumps(package(a.app,a.fixture,a.commit,a.out,a.notice_dir),sort_keys=True))
+    p.add_argument('--commit',required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--notice-dir',type=Path,required=True);p.add_argument('--framework',type=Path);p.add_argument('--native-deps',type=Path);a=p.parse_args()
+    print(json.dumps(package(a.app,a.fixture,a.commit,a.out,a.notice_dir,framework=a.framework,native_deps=a.native_deps),sort_keys=True))

@@ -7,6 +7,7 @@ import struct
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
 import package_managed_probe as m
 
 def macho(platform=2,minos=15<<16,kind=2):
@@ -71,3 +72,76 @@ class PackageTests(unittest.TestCase):
     def test_no_overwrite(self):
         self.pack()
         with self.assertRaises(ValueError):self.pack()
+
+def macho_with_string(kind, command, value, platform=2, minos=15<<16):
+    offset=24 if command==0xd else 12
+    raw=value.encode()+bytes(1)
+    size=(offset+len(raw)+7)&~7
+    meta=struct.pack('<3I',command,size,offset).ljust(offset,bytes(1))+raw
+    meta=meta.ljust(size,bytes(1))
+    return (struct.pack('<8I',0xfeedfacf,0x0100000c,0,kind,2,24+size,0,0)+
+        struct.pack('<6I',0x32,24,platform,minos,26<<16,0)+meta)
+
+class FrameworkPackagingTests(unittest.TestCase):
+    def setUp(self):
+        x=PackageTests('test_good');x.setUp();self.addCleanup(x.doCleanups)
+        self.x=x;self.source=x.base/m.FW
+        self.embed=x.app/'Frameworks'/m.FW
+        self.impl=macho_with_string(6,0xd,m.FRAMEWORK_INSTALL_NAME)
+        cfg={'CFBundleIdentifier':'org.tmli.lab.fna3d.framework','CFBundlePackageType':'FMWK','CFBundleExecutable':'FNA3D'}
+        for p in (self.source,self.embed):
+            p.mkdir(parents=True);(p/'FNA3D').write_bytes(self.impl)
+            (p/'Info.plist').write_bytes(plistlib.dumps(cfg))
+        (x.app/'DeviceProbe').write_bytes(macho_with_string(2,0x8000001c,'@executable_path/Frameworks'))
+        self.native={'project-MIT.txt':b'native test notice'}
+        # The native notice module verifies the real upstream pins; this
+        # synthetic stub exercises combined package namespacing/provenance.
+        f=patch('package_rgb_probe.notices',return_value=(self.native,{},b'native test inventory'))
+        f.start();self.addCleanup(f.stop)
+        self.notices=m.ROOT/'runtime/device-probe-notices'
+    def build(self):
+        x=self.x
+        return m.package(x.app,x.f,'a'*40,x.base/'out',self.notices,
+            framework=self.source,native_deps=x.base/'deps')
+    def test_package(self):
+        r=self.build();self.assertTrue(r['fnaFrameworkPackaged'])
+        self.assertEqual(m.FNA_NAME,r['artifact'])
+        with zipfile.ZipFile(self.x.base/'out'/r['artifact']) as z:
+            b=m.BASE+'ThirdPartyNotices/'
+            self.assertEqual(z.read(m.BASE+'Frameworks/'+m.FW+'/FNA3D'),self.impl)
+            self.assertEqual(z.read(b+'Native/project-MIT.txt'),self.native['project-MIT.txt'])
+            self.assertEqual(z.read(b+'Managed/project-MIT.txt'),(self.notices/'project-MIT.txt').read_bytes())
+            rep=json.loads(z.read(b+'BUILD-PROVENANCE.json'))
+            self.assertEqual(rep['embeddedFrameworkSHA256'],m.sha(self.impl))
+            self.assertFalse(rep['managedFnaDeviceVerified'])
+    def test_baseline_rejects_framework(self):
+        with self.assertRaises(ValueError):self.x.pack()
+    def test_extra_framework_member(self):
+        (self.embed/'Anything').write_bytes(b'not allowed')
+        with self.assertRaises(ValueError):self.build()
+    def test_mismatched_embedded_binary(self):
+        (self.embed/'FNA3D').write_bytes(self.impl+b'altered')
+        with self.assertRaisesRegex(ValueError,'differ'):self.build()
+    def test_unexpected_framework_name(self):
+        (self.embed.parent/'Unexpected.framework').mkdir()
+        with self.assertRaises(ValueError):self.build()
+    def test_simulator_framework(self):
+        for p in (self.embed,self.source):
+            (p/'FNA3D').write_bytes(macho_with_string(6,0xd,m.FRAMEWORK_INSTALL_NAME,platform=7))
+        with self.assertRaises(ValueError):self.build()
+    def test_install_name(self):
+        for p in (self.embed,self.source):
+            (p/'FNA3D').write_bytes(macho_with_string(6,0xd,'/tmp/unreviewed'))
+        with self.assertRaisesRegex(ValueError,'install name'):self.build()
+    def test_missing_runpath(self):
+        (self.x.app/'DeviceProbe').write_bytes(macho())
+        with self.assertRaisesRegex(ValueError,'runpath'):self.build()
+    def test_info_identity(self):
+        (self.embed/'Info.plist').write_bytes(plistlib.dumps({'CFBundleExecutable':'Another'}))
+        with self.assertRaisesRegex(ValueError,'identity'):self.build()
+    def test_symlink_framework(self):
+        saved=self.x.base/'backup';self.embed.rename(saved);self.embed.symlink_to(saved)
+        with self.assertRaises(ValueError):self.build()
+    def test_wrong_managed_license_manifest(self):
+        self.notices=self.x.n
+        with self.assertRaisesRegex(ValueError,'wrong managed inventory'):self.build()

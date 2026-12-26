@@ -34,4 +34,6 @@
     <BundleResource Include="$(TMLIProbeFixtureDir)/managed-fixture.ilbin" LogicalName="managed-fixture.ilbin" />
     <BundleResource Include="$(TMLIProbeFixtureDir)/managed-fixture.sha256" LogicalName="managed-fixture.sha256" />
   </ItemGroup>
+  <!-- Only opt in when the device package supplies a verified framework. -->
+  <Import Project="../FnaAbiProof/FnaAbiProof.targets" Condition="'$(TMLIFnaFramework)' != ''" />
 </Project>

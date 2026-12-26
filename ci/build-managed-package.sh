@@ -24,20 +24,42 @@ dotnet workload install ios --version 10.0.302.0 2>&1 | tee "$ev/workload-instal
 dotnet workload --info | tee "$ev/workload-info.txt"
 sdk_root="$(python3 -c 'import os,shutil;print(os.path.dirname(os.path.realpath(shutil.which("dotnet"))))')"
 # Export just the committed original projects (no bin/obj, other working files, secrets or game).
-git -C "$root" archive "$GITHUB_SHA" runtime/DeviceProbe runtime/ManagedBoundary runtime/FixtureOriginal runtime/FixtureHost | tar x -C "$work"
+projects=(runtime/DeviceProbe runtime/ManagedBoundary runtime/FixtureOriginal runtime/FixtureHost)
+# Bash 3.2's nounset treats an empty array as unbound. Expand optional
+# arguments with ${array[@]+"${array[@]}"} to preserve defaults and quoting.
+native_args=()
+package_args=()
+case "${TMLI_INCLUDE_FNA_BRIDGE:-0}" in
+    0) ;;
+    1)
+        projects+=(runtime/FnaAbiProof)
+        TMLI_FETCH_OFFICIAL=1 bash "$root/graphics/ios-native-compile/managed-abi/build-framework.sh" \
+            "$work/native-fna" "$ev/native-fna"
+        fw="$work/native-fna/FNA3D.framework"
+        native_args+=("-p:TMLIFnaFramework=$fw" "-p:NoSymbolStrip=true")
+        package_args+=(--framework "$fw" --native-deps "$work/native-fna/deps")
+        ;;
+    *) echo 'Invalid include_fna_bridge flag' >&2; exit 2 ;;
+esac
+git -C "$root" archive "$GITHUB_SHA" "${projects[@]}" | tar x -C "$work"
 dotnet build runtime/FixtureOriginal/FixtureOriginal.csproj -c Release -o "$work/fixture-build"
 mkdir "$work/fixture-res"
 cp "$work/fixture-build/Tmli.OriginalFixture.dll" "$work/fixture-res/managed-fixture.ilbin"
 shasum -a 256 "$work/fixture-res/managed-fixture.ilbin" | awk '{print $1}' > "$work/fixture-res/managed-fixture.sha256"
 dotnet run --project runtime/FixtureHost/FixtureHost.csproj -c Release -- "$work/fixture-res" | tee "$ev/fixture-host.txt"
 dotnet build runtime/DeviceProbe/DeviceProbe.csproj -c Release -r ios-arm64 \
-  -p:TMLIProbeFixtureDir="$work/fixture-res" -p:EnableCodeSigning=false \
+  ${native_args[@]+"${native_args[@]}"} -p:TMLIProbeFixtureDir="$work/fixture-res" -p:EnableCodeSigning=false \
   -p:BuildIpa=false -p:ArchiveOnBuild=false 2>&1 | tee "$ev/device-build.log"
 apps=("$work"/runtime/DeviceProbe/bin/Release/net10.0-ios*/ios-arm64/DeviceProbe.app)
 [[ ${#apps[@]} == 1 && -d "${apps[0]}" ]]
 app="${apps[0]}"
 exe="$(python3 "$root/ci/verify_product.py" "$app" --platform device --kind managed)"
+if [[ "${TMLI_INCLUDE_FNA_BRIDGE:-0}" == 1 ]]; then
+    mkdir "$ev/embedded-fna"
+    bash "$root/graphics/ios-native-compile/managed-abi/verify-framework.sh" "$app/Frameworks/FNA3D.framework" "$ev/embedded-fna" \
+        | tee "$ev/embedded-framework-inspection.txt"
+fi
 xcrun otool -L "$exe" | tee "$ev/native-dependencies.txt"
 python3 "$root/runtime/verify_managed_notices.py" --dotnet-root "$sdk_root" | tee "$ev/license-pack-provenance.json"
 python3 "$root/ci/package_managed_probe.py" --app "$app" --fixture "$work/fixture-res/managed-fixture.ilbin" \
-  --notice-dir "$root/runtime/device-probe-notices" --commit "$GITHUB_SHA" --out "$RUNNER_TEMP/managed-probe-artifact" | tee "$ev/package.json"
+  ${package_args[@]+"${package_args[@]}"} --notice-dir "$root/runtime/device-probe-notices" --commit "$GITHUB_SHA" --out "$RUNNER_TEMP/managed-probe-artifact" | tee "$ev/package.json"

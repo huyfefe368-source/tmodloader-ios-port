@@ -76,7 +76,11 @@ public static class DeviceReport
 
     private static string RunOnce()
     {
+#if TMLI_FNA_ABI_PROOF
+        string name = $"managed-fna-{Guid.NewGuid():N}.txt";
+#else
         string name = $"managed-probe-{Guid.NewGuid():N}.txt";
+#endif
         var lines = new List<string>();
         StreamWriter? writer = null;
         try
@@ -106,7 +110,11 @@ public static class DeviceReport
 
         try
         {
+    #if TMLI_FNA_ABI_PROOF
+            Record("ORIGINAL MANAGED + NATIVE FNA ABI / NOT TERRARIA");
+#else
             Record("ORIGINAL MANAGED DEVICE DIAGNOSTIC / NOT TERRARIA");
+#endif
             Record("Started UTC: " + DateTimeOffset.UtcNow.ToString("O"));
             Record("Report: Files > On My iPhone > this app > " + name);
             Record("STARTED: ordinary C# scene callback entered (not a fixture pass).");
@@ -119,6 +127,22 @@ public static class DeviceReport
             Record(baseOk && loaded
                 ? "FINAL MANAGED FIXTURE PASS (startup, native callback, runtime-loaded bundled IL)."
                 : "FINAL MANAGED FIXTURE FAIL. See individual stages above.");
+#if TMLI_FNA_ABI_PROOF
+            Record("Stage: same-process managed/native FNA3D image ABI (not display or JIT)");
+            try
+            {
+                string abi = TmlIos.FnaAbi.FnaImageBoundary.Run(Record);
+                Record(abi);
+                bool ok = baseOk && loaded && abi.StartsWith("PASS ", StringComparison.Ordinal);
+                Record(ok
+                    ? "FINAL MANAGED FNA ABI PASS (C#, bundled IL, FNA3D PNG callbacks and 16/16 RGBA)."
+                    : "FINAL MANAGED FNA ABI FAIL. See stages above.");
+            }
+            catch (Exception error)
+            {
+                Record("FINAL MANAGED FNA ABI FAIL: " + error.GetType().Name + ": " + error.Message);
+            }
+#endif
 #else
             Record("FIXTURE SKIPPED: this build does not include the optional owned IL sample.");
             Record(baseOk ? "FINAL STATIC BASELINE PASS; dynamic loading not tested."

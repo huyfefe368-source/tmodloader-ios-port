@@ -1,0 +1,21 @@
+<Project>
+  <!-- Explicit opt-in on a separate device build, never modify default app.
+       The absolute FNA3D.framework must be the audited, freshly built target. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'ios-arm64' and '$(TMLIFnaFramework)' != ''">
+    <DefineConstants>$(DefineConstants);TMLI_FNA_ABI_PROOF</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'ios-arm64' and '$(TMLIFnaFramework)' != ''">
+    <Compile Include="$(MSBuildThisFileDirectory)FnaImageBoundary.cs" Link="FnaImageBoundary.cs" />
+    <NativeReference Include="$(TMLIFnaFramework)">
+      <Kind>Framework</Kind>
+      <SmartLink>false</SmartLink>
+    </NativeReference>
+  </ItemGroup>
+  <Target Name="VerifyTMLIFnaFrameworkExists" BeforeTargets="PrepareForBuild"
+          Condition="'$(RuntimeIdentifier)' == 'ios-arm64' and '$(TMLIFnaFramework)' != ''">
+    <Error Condition="'$(TMLIProbeFixtureDir)' == ''"
+           Text="The combined managed/FNA diagnostic requires its own verified bundled IL fixture." />
+    <Error Condition="!Exists('$(TMLIFnaFramework)/FNA3D') or !Exists('$(TMLIFnaFramework)/Info.plist')"
+           Text="Need the separately built, audited iPhoneOS FNA3D.framework." />
+  </Target>
+</Project>

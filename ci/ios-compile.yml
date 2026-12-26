@@ -17,6 +17,10 @@ name: iOS portability lab — compile and tests
         type: boolean
         description: Manual original managed IL interpreter probe for iPhone (not JIT or game)
         default: false
+      include_fna_bridge:
+        type: boolean
+        description: With package_managed_probe, also build the bundled FNA3D native ABI test
+        default: false
       package_native_rgb_probe:
         type: boolean
         description: Manual unsigned original RGB probe artifact (not game, not install ready)
@@ -41,6 +45,9 @@ jobs:
           persist-credentials: false
       - name: Public source and provenance gates
         run: |
+          if [[ '${{ inputs.include_fna_bridge }}' == true && '${{ inputs.package_managed_probe }}' != true ]]; then
+            echo 'include_fna_bridge requires package_managed_probe' >&2; exit 2
+          fi
           python3 ci/validate_source.py --root . --tracked
           python3 -m unittest discover -s ci -p 'test_*.py' -v
           python3 -m unittest discover -s tests -v
@@ -78,6 +85,7 @@ jobs:
       - name: Build original C# interpreter diagnostic for iPhone (unsigned, not JIT)
         if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.package_managed_probe }}
         env:
+          TMLI_INCLUDE_FNA_BRIDGE: ${{ inputs.include_fna_bridge && '1' || '0' }}
           DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
         run: bash ci/build-managed-package.sh
       - name: Native FNA3D iPhoneOS RGB diagnostic app bundle (no device run)
@@ -114,9 +122,9 @@ jobs:
         if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.package_managed_probe }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: managed-probe-ios-arm64-unsigned-not-a-game
+          name: ${{ inputs.include_fna_bridge && 'managed-fna-probe-ios-arm64-unsigned-not-a-game' || 'managed-probe-ios-arm64-unsigned-not-a-game' }}
           path: |
-            ${{ runner.temp }}/managed-probe-artifact/ManagedProbe-unsigned.ipa
+            ${{ runner.temp }}/managed-probe-artifact/${{ inputs.include_fna_bridge && 'ManagedFnaProbe-unsigned.ipa' || 'ManagedProbe-unsigned.ipa' }}
             ${{ runner.temp }}/managed-probe-artifact/README.txt
             ${{ runner.temp }}/managed-probe-artifact/SHA256SUMS.txt
           retention-days: 7
