@@ -95,8 +95,11 @@ in using `TMLIManagedGpu=true`, `TMLIFnaFramework` (managed-render variant)
 and `TMLIProbeFixtureDir`. UIKit is still the sole application/runloop
 owner. One CADisplayLink calls an `IManagedFrameClient` with borrowed SDL
 window and FNA3D device handles. Only draw while active and drawable; stop the
-display link before freeing the client or destroying native resources. Keep
-the report UIWindow alive and never show it again after disconnection.
+display link before freeing the client or destroying native resources. The
+managed delegate retains the legacy geometry callback; active display ticks
+also sample the native bridge, which selects the available public UIKit
+geometry API and forwards changed orientation once. Keep the report UIWindow
+alive and never show it again after disconnection.
 The included original RGB client is only one implementation, not a Terraria
 client. It logs exact backbuffer reads, actual drawable dimensions and swap
 request count. The report remains in Documents after termination. No assets,

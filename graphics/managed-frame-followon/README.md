@@ -21,8 +21,10 @@ Main-thread contract:
    successful query. This is not the fixed 320x180 backbuffer. C# calls the
    genuine FNA3D functions for clear, presentation and readback directly.
    No hidden native loop. A nonzero API readback is not proof of visibility.
-3. On scene changes pause/resume and forward geometry/phase exactly once.
-   While inactive do not call the GPU. SDL's recursive UIKit pump and
+3. On scene changes pause/resume and forward phase changes through the
+   native state guard. Sample geometry on active frames as well as the legacy
+   UIKit callback; the bridge forwards each changed orientation once. While
+   inactive do not call the GPU. SDL's recursive UIKit pump and
    notification observer are disabled; this fixture does not handle
    app-level low-memory/termination notifications. Scene disconnection is
    separate. The noninteractive fixture peeks for SDL quit events only; a

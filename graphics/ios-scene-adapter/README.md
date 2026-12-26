@@ -148,8 +148,10 @@ this app. Its existing managed delegate and run loop retain ownership.
 All four C functions take a borrowed, live UIWindowScene.Handle on the main
 thread. Keep the managed scene and its report window alive. Attach only once
 in a foreground-active application scene before initializing SDL video.
-Forward phase and geometry changes for that scene only. Render on display
-ticks while active. At completion or scene disconnect, stop the display link,
+Forward phase changes for that scene only. Sample geometry on active display
+ticks and the legacy geometry callback; the native bridge forwards changed
+orientation once and selects the current geometry API for that OS. Render on
+display ticks while active. At completion or scene disconnect, stop the display link,
 dispose FNA3D, destroy the SDL window, shut down SDL video, then detach. The
 managed host re-keys its own report window if the scene is still connected.
 

@@ -4,7 +4,6 @@ using CoreAnimation;
 using Foundation;
 using ObjCRuntime;
 using UIKit;
-using System.Runtime.Versioning;
 
 namespace TmlIos.DeviceProbe;
 
@@ -24,10 +23,6 @@ public sealed partial class ProbeSceneDelegate
 
     public override void DidUpdateCoordinateSpace(UIWindowScene windowScene, IUICoordinateSpace previousCoordinateSpace,
         UIInterfaceOrientation previousInterfaceOrientation, UITraitCollection previousTraitCollection) => render?.Geometry();
-
-    [SupportedOSPlatform("ios26.0")]
-    public override void DidUpdateEffectiveGeometry(UIWindowScene windowScene, UIWindowSceneGeometry previousEffectiveGeometry)
-        => render?.Geometry();
 
     [Export("tmliRenderTick:")]
     public void RenderTick(CADisplayLink link) => render?.Tick(link);
@@ -136,8 +131,13 @@ internal sealed class GpuSceneSession
 
     internal void Tick(CADisplayLink sender)
     {
-        if (!active || !created || completed || disconnected || ending || sender != clock) return;
+        if (!active || !attached || !created || completed || disconnected || ending || sender != clock) return;
         try {
+            // The legacy UIKit callback may not be delivered on new systems.
+            // Sample native scene geometry on every active tick instead of
+            // exposing a newer SDK-only Objective-C type in the managed delegate.
+            // The native bridge selects the available API and deduplicates rotations.
+            GpuNative.Check(GpuNative.TMLI_ManagedSceneGeometry(scene.Handle), "sync scene geometry");
             double now = sender.Timestamp;
             double dt = lastTick == 0 ? 0 : Math.Clamp(now - lastTick, 0, 0.1);
             lastTick = now;
