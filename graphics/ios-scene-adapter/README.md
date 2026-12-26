@@ -134,3 +134,31 @@ single-scene manifest, source contract. These tests require no Apple SDK.
   adapter and state logic are original and provided under the zlib license
   in LICENSE.txt. Modified upstream files are expressly marked. No claim of
   SDL upstream approval.
+
+## Optional managed-owned scene (frame host only)
+
+For an already-running .NET UIKit application, start with a **fresh** pinned
+SDL source and pass `--managed-scene` to the patch helper (including when
+running `--check-only`). Compile SDL2-static with **both**
+`TMLI_SDL2_SINGLE_SCENE=1` and `TMLI_SDL2_MANAGED_SCENE=1`. This alternate
+tree omits the SDL application bootstrap and both native delegate classes:
+SDL_UIKitRunApp returns an error. Do **not** merge SceneManifest.plist into
+this app. Its existing managed delegate and run loop retain ownership.
+
+All four C functions take a borrowed, live UIWindowScene.Handle on the main
+thread. Keep the managed scene and its report window alive. Attach only once
+in a foreground-active application scene before initializing SDL video.
+Forward phase and geometry changes for that scene only. Render on display
+ticks while active. At completion or scene disconnect, stop the display link,
+dispose FNA3D, destroy the SDL window, shut down SDL video, then detach. The
+managed host re-keys its own report window if the scene is still connected.
+
+- `int TMLI_ManagedSceneAttach(void *scene)`: 0 on success.
+- `int TMLI_ManagedScenePhase(void *scene, int event)`: events 1 resign,
+  2 entered background, 3 entering foreground, 4 active. Returns 1 if active,
+  0 if paused, <0 on invalid owner, thread or input.
+- `int TMLI_ManagedSceneGeometry(void *scene)`: 0 on success.
+- `int TMLI_ManagedSceneDetach(void *scene)`: 0 on success; rejects an active
+  SDL video device. The SDL window and viewport are not the managed report window.
+
+This is a public-API scene bridge, not a game, native JIT, or display witness.

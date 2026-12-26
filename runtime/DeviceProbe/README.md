@@ -87,3 +87,24 @@ The host uses a synthetic callback and rejects invalid callback values; it
 does not test the Apple function. The optional CI compile step runs this host
 harness on the same runner, then compiles simulator/device targets.
 Only an authorized physical iPhone launch establishes device execution.
+
+### Optional managed render host
+
+The standard device build remains unchanged. The grouped graphics build opts
+in using `TMLIManagedGpu=true`, `TMLIFnaFramework` (managed-render variant)
+and `TMLIProbeFixtureDir`. UIKit is still the sole application/runloop
+owner. One CADisplayLink calls an `IManagedFrameClient` with borrowed SDL
+window and FNA3D device handles. Only draw while active and drawable; stop the
+display link before freeing the client or destroying native resources. Keep
+the report UIWindow alive and never show it again after disconnection.
+The included original RGB client is only one implementation, not a Terraria
+client. It logs exact backbuffer reads, actual drawable dimensions and swap
+request count. The report remains in Documents after termination. No assets,
+engine, ownership checks, JIT, signing changes or mods are added by this host.
+
+`host-test/frame-client.sh` compiles **the same frame client** using Mono and
+the real FNA3D Cdecl exports. Supply paths to a local Linux test window shim
+(exporting frame_create, frame_ready and frame_destroy), FNA3D, Mono,
+mscorlib, and Mesa Vulkan ICD. Host-side success is not an iPhone result.
+The iPhone build requires Xcode + the pinned macios workload. No new device
+test is required as part of this source change.

@@ -99,10 +99,10 @@ class FrameworkPackagingTests(unittest.TestCase):
         f=patch('package_rgb_probe.notices',return_value=(self.native,{},b'native test inventory'))
         f.start();self.addCleanup(f.stop)
         self.notices=m.ROOT/'runtime/device-probe-notices'
-    def build(self):
+    def build(self,**kwargs):
         x=self.x
         return m.package(x.app,x.f,'a'*40,x.base/'out',self.notices,
-            framework=self.source,native_deps=x.base/'deps')
+            framework=self.source,native_deps=x.base/'deps',**kwargs)
     def test_package(self):
         r=self.build();self.assertTrue(r['fnaFrameworkPackaged'])
         self.assertEqual(m.FNA_NAME,r['artifact'])
@@ -114,6 +114,70 @@ class FrameworkPackagingTests(unittest.TestCase):
             rep=json.loads(z.read(b+'BUILD-PROVENANCE.json'))
             self.assertEqual(rep['embeddedFrameworkSHA256'],m.sha(self.impl))
             self.assertFalse(rep['managedFnaDeviceVerified'])
+            self.assertFalse(rep['sdl2SceneAdapterApplied'])
+    def gpu_fixture(self):
+        ev=self.x.base/'audit';ev.mkdir()
+        names=sorted(m.GPU_EXPORTS)
+        from test_managed_gpu_metadata import gpu_image
+        (self.x.app/'DeviceProbe.dll').write_bytes(gpu_image())
+        source_names=('WindowHost.c','FNA3D_Driver_Vulkan.c','SDL_uikitwindow.m','SDL_uikitappdelegate.m',
+                      'SDL_uikitvulkan.m','SDL_uikit_managed_scene.inc','SDL_uikit_managed_phase.h')
+        (ev/'gpu-source-provenance.json').write_text(json.dumps(dict(managedGpuBuild=True,
+            sceneAdapterApplied=True,deviceRunProven=False,sourceSHA256={k:'1'*64 for k in source_names})))
+        (ev/'framework.json').write_text(json.dumps(dict(frameworkSHA256=m.sha(self.impl),
+            managedGpuBuild=True,gpuBridgeVerifiedExportCount=9,gpuBridgeVerifiedExports=names,
+            deviceExecutionVerified=False)))
+        (ev/'framework-nm.txt').write_text(''.join(f'{i:016x} T _{n}\n' for i,n in enumerate(names,1)))
+        (ev/'framework-exports.txt').write_text(''.join(f'0x{i:08X} _{n}\n' for i,n in enumerate(names,1)))
+        return ev
+    def test_gpu_case(self):
+        ev=self.gpu_fixture()
+        r=self.build(managed_gpu=True,embedded_gpu_evidence=ev)
+        self.assertEqual(r['artifact'],m.GPU_NAME)
+        self.assertFalse(r['physicalDeviceRunVerified'])
+        self.assertFalse(r['gameReady'])
+        self.assertFalse(r['nativeJitVerified'])
+        self.assertTrue(r['managedGpuIntegrationPackaged'])
+        self.assertNotIn('share only', (self.x.base/'out'/'README.txt').read_text())
+        with zipfile.ZipFile(self.x.base/'out'/r['artifact']) as z:
+            rep=json.loads(z.read(m.BASE+'ThirdPartyNotices/BUILD-PROVENANCE.json'))
+        self.assertTrue(rep['sdl2SceneAdapterApplied'])
+        self.assertEqual(rep['compiledManagedAssemblySHA256'],m.sha((self.x.app/'DeviceProbe.dll').read_bytes()))
+        self.assertIn('GpuSceneSession',rep['compiledManagedMetadataMarkers'])
+        self.assertIn('MODIFIED',rep['noticeScope'])
+        self.assertFalse(rep['managedGpuFrameOnDeviceVerified'])
+        self.assertEqual(rep['verifiedLocalGpuExports'],sorted(m.GPU_EXPORTS))
+        self.assertEqual(rep['embeddedVerificationSHA256'],{p.name:m.sha(p.read_bytes()) for p in ev.iterdir()})
+    def test_gpu_mode_and_evidence_required_together(self):
+        ev=self.gpu_fixture()
+        for kws in [dict(managed_gpu=True),dict(embedded_gpu_evidence=ev)]:
+            with self.subTest(kws=kws),self.assertRaisesRegex(ValueError,'requires'):self.build(**kws)
+        with self.assertRaisesRegex(ValueError,'requires'):
+            x=self.x
+            m.package(x.app,x.f,'a'*40,x.base/'out',self.notices,managed_gpu=True,embedded_gpu_evidence=ev)
+    def test_gpu_native_evidence_alone_cannot_label_managed_app(self):
+        ev=self.gpu_fixture();(self.x.app/'DeviceProbe.dll').write_bytes(b'MZ'+bytes(64))
+        with self.assertRaises(ValueError):self.build(managed_gpu=True,embedded_gpu_evidence=ev)
+    def test_gpu_requires_source_modification_evidence(self):
+        ev=self.gpu_fixture();p=ev/'gpu-source-provenance.json';d=json.loads(p.read_text())
+        d['sceneAdapterApplied']=False;p.write_text(json.dumps(d))
+        with self.assertRaisesRegex(ValueError,'input evidence'):self.build(managed_gpu=True,embedded_gpu_evidence=ev)
+    def test_gpu_audit_bound_to_image(self):
+        ev=self.gpu_fixture();p=ev/'framework.json'
+        d=json.loads(p.read_text());d['frameworkSHA256']='a'*64;p.write_text(json.dumps(d))
+        with self.assertRaisesRegex(ValueError,'does not match'):
+            self.build(managed_gpu=True,embedded_gpu_evidence=ev)
+    def test_gpu_nonzero_defined_unambiguous_exports(self):
+        ev=self.gpu_fixture();n=sorted(m.GPU_EXPORTS)[0]
+        for fname,kind in [('framework-nm.txt','nm'),('framework-exports.txt','trie')]:
+            p=ev/fname;baseline=p.read_text();first,*rest=baseline.splitlines(keepends=True)
+            invalid=([f'00000000 T _{n}\n',f'00000342 U _{n}\n'] if kind=='nm'
+                     else [f'0x00000000 _{n}\n',f'0x00000342 _{n} [re-export]\n'])
+            for bad in [*invalid,'',first+first]:
+                p.write_text(bad+''.join(rest))
+                with self.subTest(kind=kind,bad=bad),self.assertRaisesRegex(ValueError,'local GPU export'):
+                    self.build(managed_gpu=True,embedded_gpu_evidence=ev)
+            p.write_text(baseline)
     def test_baseline_rejects_framework(self):
         with self.assertRaises(ValueError):self.x.pack()
     def test_extra_framework_member(self):

@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "SDL_uikit_scene_state.h"
+#include "SDL_uikit_managed_phase.h"
 
 #define STEP(s,e,a) do { unsigned got=TMLI_SceneTransition(&(s),(e)); assert(got==(a)); } while(0)
 static void normal(void) {
@@ -96,9 +96,47 @@ static unsigned reachable(void) {
     }
     return checked;
 }
+static void managed_phases(void)
+{
+    const int paths[][3]={{0,0,0},{1,0,0},{1,2,0},{1,2,3}};
+    const TMLIScenePhase expected[][4]={
+        {TMLI_INACTIVE,TMLI_BACKGROUND,TMLI_ACTIVE,TMLI_ACTIVE},
+        {TMLI_INACTIVE,TMLI_BACKGROUND,TMLI_INACTIVE,TMLI_ACTIVE},
+        {TMLI_BACKGROUND,TMLI_BACKGROUND,TMLI_FOREGROUND,TMLI_ACTIVE},
+        {TMLI_FOREGROUND,TMLI_BACKGROUND,TMLI_FOREGROUND,TMLI_ACTIVE}
+    };
+    const unsigned notification[][4]={
+        {TMLI_WILL_BG,TMLI_WILL_BG|TMLI_DID_BG,0,0},
+        {0,TMLI_DID_BG,0,TMLI_DID_FG},
+        {0,0,TMLI_WILL_FG,TMLI_WILL_FG|TMLI_DID_FG},
+        {0,TMLI_WILL_BG|TMLI_DID_BG,0,TMLI_DID_FG}
+    };
+    for (int row=0;row<4;row++) {
+        TMLISceneState base={0}; unsigned a=255;
+        assert(TMLI_ManagedPhaseTransition(&base,4,&a)==-1 && a==0);
+        assert(TMLI_AdoptActiveScene(&base)==0);
+        assert(TMLI_AdoptActiveScene(&base)==-1);
+        for (int i=0;i<3 && paths[row][i];i++)
+            assert(TMLI_ManagedPhaseTransition(&base,paths[row][i],&a)>=0);
+        for (int e=1;e<=4;e++) {
+            TMLISceneState clone=base;
+            int result=TMLI_ManagedPhaseTransition(&clone,e,&a);
+            assert(clone.phase==expected[row][e-1]);
+            assert(result==(clone.phase==TMLI_ACTIVE));
+            assert(a==notification[row][e-1]);
+        }
+        for (int e=-8;e<=10;e++) if (e<1 || e>4) {
+            TMLISceneState clone=base;
+            assert(TMLI_ManagedPhaseTransition(&clone,e,&a)==-1 && a==0);
+            assert(clone.phase==base.phase && clone.running && !clone.scheduled);
+        }
+        (void)TMLI_SceneTransition(&base,TMLI_DISCONNECT);
+        assert(TMLI_ManagedPhaseTransition(&base,4,&a)==-1 && a==0);
+    }
+}
 int main(void) {
-    normal(); delayed(); disconnected(); skipped_callbacks();
+    normal(); delayed(); disconnected(); skipped_callbacks(); managed_phases();
     unsigned checked=reachable();
-    printf("PASS: four scenario sequences; exhaustive reachable-state event edges=%u\n",checked);
+    printf("PASS: four native scenarios, 16 managed phase pairs and invalid inputs; exhaustive reachable-state event edges=%u\n",checked);
     return 0;
 }

@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT
+// Linux-only original driver; this .in file is not compiled into the iOS app.
+using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+using TmlIos.DeviceProbe;
+class Driver {
+ [DllImport("tmli_window_host",CallingConvention=CallingConvention.Cdecl)] static extern int frame_create(out IntPtr w,out IntPtr d);
+ [DllImport("tmli_window_host",CallingConvention=CallingConvention.Cdecl)] static extern int frame_ready(int active);
+ [DllImport("tmli_window_host",CallingConvention=CallingConvention.Cdecl)] static extern int frame_destroy();
+ static int Main() {
+    IntPtr w,d; if(frame_create(out w,out d)!=0)return 1;
+    int result = 1;
+    try {
+       using(var client = new RgbFrameClient()) {
+           for(int i=1;i<=400;i++) {
+               if (frame_ready(0)!=0 || frame_ready(1)!=1) throw new Exception("frame ready");
+               bool done=client.Draw(d,w,1.0/60,Console.WriteLine);
+               if(done) {
+                 if(i<360 || i>366) throw new Exception("unexpected frame count "+i);
+                 Console.WriteLine(client.Summary); result=0; break;
+               }
+               Thread.Sleep(8); // Host test driver only, not iOS.
+           }
+       }
+    } finally { if(frame_destroy()!=0)result=1; }
+    return result;
+ }
+}

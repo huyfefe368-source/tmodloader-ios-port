@@ -7,6 +7,12 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${GITHUB_SHA:?Requires current workflow source revision}"
 [[ "$GITHUB_SHA" == "$(git -C "$root" rev-parse HEAD)" ]]
 [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch ]]
+# Fail before fetching anything on a mistyped mode; never relabel the ABI-only binary.
+export TMLI_MANAGED_GPU="${TMLI_MANAGED_GPU:-0}"
+case "$TMLI_MANAGED_GPU:${TMLI_INCLUDE_FNA_BRIDGE:-0}" in
+    0:0|0:1|1:1) ;;
+    *) echo 'Invalid GPU/native option pair (managed GPU requires the FNA bridge)' >&2; exit 2 ;;
+esac
 work="$(mktemp -d "$RUNNER_TEMP/tmli-managed-pkg-XXXXXX")"
 ev="$RUNNER_TEMP/ci-output/managed-device-package"
 mkdir -p "$ev"
@@ -37,6 +43,10 @@ case "${TMLI_INCLUDE_FNA_BRIDGE:-0}" in
             "$work/native-fna" "$ev/native-fna"
         fw="$work/native-fna/FNA3D.framework"
         native_args+=("-p:TMLIFnaFramework=$fw" "-p:NoSymbolStrip=true")
+        if [[ "$TMLI_MANAGED_GPU" == 1 ]]; then
+            native_args+=("-p:TMLIManagedGpu=true")
+            package_args+=(--managed-gpu --embedded-gpu-evidence "$ev/embedded-fna")
+        fi
         package_args+=(--framework "$fw" --native-deps "$work/native-fna/deps")
         ;;
     *) echo 'Invalid include_fna_bridge flag' >&2; exit 2 ;;
@@ -56,6 +66,9 @@ app="${apps[0]}"
 exe="$(python3 "$root/ci/verify_product.py" "$app" --platform device --kind managed)"
 if [[ "${TMLI_INCLUDE_FNA_BRIDGE:-0}" == 1 ]]; then
     mkdir "$ev/embedded-fna"
+    if [[ "$TMLI_MANAGED_GPU" == 1 ]]; then
+        cp "$ev/native-fna/gpu-source-provenance.json" "$ev/embedded-fna/"
+    fi
     bash "$root/graphics/ios-native-compile/managed-abi/verify-framework.sh" "$app/Frameworks/FNA3D.framework" "$ev/embedded-fna" \
         | tee "$ev/embedded-framework-inspection.txt"
 fi

@@ -1,6 +1,10 @@
 # Included at the end of the existing audited iPhoneOS-only CMake project.
 # OFF by default. This build does not sign or install any code.
 option(TMLI_BUILD_MANAGED_FNA_FRAMEWORK "Build optional FNA3D managed ABI fixture" OFF)
+option(TMLI_MANAGED_GPU "Include the managed-scene window/device diagnostic" OFF)
+if(TMLI_MANAGED_GPU AND (NOT TMLI_BUILD_MANAGED_FNA_FRAMEWORK OR NOT TMLI_ENABLE_SDL2_SINGLE_SCENE OR TMLI_BUILD_RENDERER_APP))
+  message(FATAL_ERROR "Managed GPU fixture requires a dedicated externally scene-owned framework build")
+endif()
 if(TMLI_BUILD_MANAGED_FNA_FRAMEWORK)
   add_library(tmli_managed_fna_framework SHARED EXCLUDE_FROM_ALL
     "${CMAKE_CURRENT_LIST_DIR}/framework-anchor.c")
@@ -20,7 +24,21 @@ if(TMLI_BUILD_MANAGED_FNA_FRAMEWORK)
     target_link_libraries(tmli_managed_fna_framework PRIVATE "${fw_${fw}}")
   endforeach()
   target_link_options(tmli_managed_fna_framework PRIVATE "LINKER:-ObjC")
-  foreach(symbol IN ITEMS ${TMLI_FNA_IMPORTS} vkGetInstanceProcAddr)
+  set(managed_gpu_exports "")
+  if(TMLI_MANAGED_GPU)
+    # Both flags belong only on SDL's own static library. No SDL2main target
+    # is linked here. The managed app owns UIApplicationMain and its scene.
+    target_compile_definitions(SDL2-static PRIVATE TMLI_SDL2_MANAGED_SCENE=1)
+    target_sources(tmli_managed_fna_framework PRIVATE
+      "${CMAKE_CURRENT_LIST_DIR}/../../managed-frame-followon/WindowHost.c")
+    set_target_properties(tmli_managed_fna_framework PROPERTIES C_STANDARD 11)
+    file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/gpu-exports.txt" managed_gpu_exports)
+    list(LENGTH managed_gpu_exports gpu_count)
+    if(NOT gpu_count EQUAL 9)
+      message(FATAL_ERROR "Incorrect managed GPU fixture export list")
+    endif()
+  endif()
+  foreach(symbol IN ITEMS ${TMLI_FNA_IMPORTS} vkGetInstanceProcAddr ${managed_gpu_exports})
     target_link_options(tmli_managed_fna_framework PRIVATE
       "LINKER:-u,_${symbol}" "LINKER:-exported_symbol,_${symbol}")
   endforeach()

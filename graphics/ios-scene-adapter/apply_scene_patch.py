@@ -11,6 +11,7 @@ BASE = {
     "SDL_uikitmessagebox.m": "74316ee1f272f013a4efe8e6a5c72c0a850eeff205ec3a69a65af635923a9e40",
 }
 EXTRA = ("SDL_uikit_scene_state.h", "SDL_uikit_scene_adapter.h", "SDL_uikit_scene_adapter.inc")
+MANAGED_EXTRA = ("SDL_uikit_managed_phase.h", "SDL_uikit_managed_scene.inc")
 MARK = "/* TMLI: opt-in single-primary UIScene integration (modified from SDL 2.32.10). */\n"
 GUARD = "defined(TMLI_SDL2_SINGLE_SCENE)"
 def replace(s, old, new, count=1):
@@ -128,10 +129,27 @@ def patch(src):
         if (!alertwindow) return NO;'''))
     out[n]=s
     return out
+def managed_app_delegate(patched):
+    # Preserve SDL's pinned imports and UIKit platform guard, but compile no native
+    # app bootstrap or delegate classes at all in this separately prepared variant.
+    start = "static SDL_main_func forward_main;"
+    end = "#endif /* SDL_VIDEO_DRIVER_UIKIT */"
+    if patched.count(start) != 1 or patched.count(end) != 1:
+        raise ValueError("unknown SDL UIKit bootstrap boundaries")
+    prefix, body = patched.split(start)
+    _, suffix = body.split(end)
+    return prefix + """#if !defined(TMLI_SDL2_SINGLE_SCENE) || !defined(TMLI_SDL2_MANAGED_SCENE)
+#error Managed scene SDL requires both single-scene and managed-scene build flags
+#endif
+#import "SDL_uikit_managed_scene.inc"
+
+""" + end + suffix
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--source",required=True,type=pathlib.Path,help="fresh disposable exact SDL2 2.32.10 source tree")
     ap.add_argument("--check-only",action="store_true",help="validate and plan without writing")
+    ap.add_argument("--managed-scene", action="store_true", help="replace SDL UIKit bootstrap with externally owned scene shim")
     args=ap.parse_args()
     root=args.source.resolve()
     d=root/"src/video/uikit"
@@ -144,11 +162,15 @@ def main():
             content=path.read_bytes()
             if hashlib.sha256(content).hexdigest()!=digest: raise ValueError(f"unexpected pinned base SHA-256: {n}")
             raw[n]=content.decode("utf-8")
-        for n in EXTRA:
+        extras = EXTRA + (MANAGED_EXTRA if args.managed_scene else ())
+        for n in extras:
             if (d/n).exists() or (d/n).is_symlink(): raise ValueError(f"unexpected existing file: {n}")
         modified=patch(raw)
+        if args.managed_scene:
+            n = "SDL_uikitappdelegate.m"
+            modified[n] = managed_app_delegate(modified[n])
         artifacts={n:modified[n].encode("utf-8") for n in modified}
-        artifacts.update({n:(HERE/n).read_bytes() for n in EXTRA})
+        artifacts.update({n:(HERE/n).read_bytes() for n in extras})
         if not args.check_only:
             # All expected hashes, anchors and added paths were validated above.
             for n,content in artifacts.items():

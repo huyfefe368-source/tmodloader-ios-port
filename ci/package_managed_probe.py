@@ -15,11 +15,22 @@ import zipfile
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'graphics'/'ios-native-compile'))
 from verify_ios_binary import macho
+from managed_gpu_metadata import verify_gpu_markers
 
 
 BASE='Payload/DeviceProbe.app/'
 NAME='ManagedProbe-unsigned.ipa'
 FNA_NAME='ManagedFnaProbe-unsigned.ipa'
+GPU_NAME='ManagedGpuIntegration-unsigned.ipa'
+GPU_EXPORTS={*(f'TMLI_Frame{n}' for n in ('Create','Ready','Drawable','Destroy','LastError')),
+             *(f'TMLI_ManagedScene{n}' for n in ('Attach','Phase','Geometry','Detach'))}
+GPU_README="""Internal managed graphics integration build; not Terraria or a playable launcher.
+The iPhoneOS arm64 app was cross-compiled with the supported .NET interpreter
+and a version of SDL2 modified for the managed UIKit scene. The FNA3D framework
+was checked after embedding. A compiled export is not evidence of drawing a
+frame on a physical phone. No native JIT, game, mods or signing are provided.
+This is engineering output, not a request for another standalone device test.
+"""
 FW='FNA3D.framework'
 FRAMEWORK_INSTALL_NAME='@rpath/FNA3D.framework/FNA3D'
 MANAGED_NOTICE_SHA='0a5656dfeaffe35ef75ce4d80c65e9cf59528cb79e544a0b6f54ccb67e22ec82'
@@ -159,14 +170,49 @@ def write_zip(path,files):
             zi=z.getinfo(n)
             if zi.external_attr>>16 != stat.S_IFREG|mode or z.read(n)!=data:
                 raise ValueError('archive verification failed')
-def package(app,fixture,commit,out,notice_dir,*,framework=None,native_deps=None):
+def gpu_evidence(directory,embedded):
+    raw=read(directory/'framework.json',100_000)
+    audit=json.loads(raw)
+    if (audit.get('managedGpuBuild') is not True
+        or audit.get('gpuBridgeVerifiedExportCount')!=len(GPU_EXPORTS)
+        or audit.get('gpuBridgeVerifiedExports')!=sorted(GPU_EXPORTS)
+        or audit.get('frameworkSHA256')!=sha(embedded)
+        or audit.get('deviceExecutionVerified') is not False):
+        raise ValueError('embedded GPU framework evidence does not match image and mode')
+    hashes={'framework.json':sha(raw)}
+    sources_raw=read(directory/'gpu-source-provenance.json',100_000)
+    sources=json.loads(sources_raw)
+    checked=sources.get('sourceSHA256',{})
+    required={'WindowHost.c','FNA3D_Driver_Vulkan.c','SDL_uikitwindow.m','SDL_uikitappdelegate.m',
+              'SDL_uikitvulkan.m','SDL_uikit_managed_scene.inc','SDL_uikit_managed_phase.h'}
+    if (sources.get('managedGpuBuild') is not True or sources.get('sceneAdapterApplied') is not True
+        or sources.get('deviceRunProven') is not False or not isinstance(checked,dict)
+        or set(checked)!=required or not all(isinstance(d,str) and HEX64.fullmatch(d) for d in checked.values())):
+        raise ValueError('modified SDL2/renderer build input evidence missing')
+    hashes['gpu-source-provenance.json']=sha(sources_raw)
+    for filename,pattern in [
+        ('framework-nm.txt',r'^\s*([a-fA-F0-9]+)\s+T\s+_(\w+)\s*$'),
+        ('framework-exports.txt',r'^\s*0x([a-fA-F0-9]+)\s+_(\w+)\s*$')]:
+        raw=read(directory/filename,8_000_000)
+        hashes[filename]=sha(raw)
+        hits=[name for line in raw.decode('utf-8').splitlines()
+              if (m:=re.fullmatch(pattern,line)) and int(m[1],16)>0
+              and (name:=m[2]) in GPU_EXPORTS]
+        if sorted(hits)!=sorted(GPU_EXPORTS):
+            raise ValueError('missing or ambiguous local GPU export: '+filename)
+    return {'verifiedLocalGpuExports':sorted(GPU_EXPORTS),'embeddedVerificationSHA256':hashes,
+            'verifiedNativeBuildInputSHA256':checked}
+
+def package(app,fixture,commit,out,notice_dir,*,framework=None,native_deps=None,managed_gpu=False,embedded_gpu_evidence=None):
     if not re.fullmatch(r'[0-9a-f]{40}',commit):raise ValueError('invalid source revision')
     if not out.is_absolute() or out.resolve().is_relative_to(ROOT) or out.exists():
         raise ValueError('expected fresh external output directory')
     bridge=framework is not None
     if bridge!=(native_deps is not None):raise ValueError('framework/dependency pair required')
+    if managed_gpu != (embedded_gpu_evidence is not None) or (managed_gpu and not bridge):
+        raise ValueError('managed GPU requires embedded framework and verifier evidence')
     files,inventory,minimum,fixture_hash=app_files(app,fixture,framework)
-    package_name=FNA_NAME if bridge else NAME
+    package_name=GPU_NAME if managed_gpu else FNA_NAME if bridge else NAME
     managed_prefix='ThirdPartyNotices/Managed/' if bridge else 'ThirdPartyNotices/'
     notices=collect_notices(notice_dir)
     for n,data in notices.items():
@@ -191,17 +237,26 @@ def package(app,fixture,commit,out,notice_dir,*,framework=None,native_deps=None)
             nativeDependencyPins=json.loads(lock)['assets'],nativeLockSHA256=sha(lock),
             nativeNoticeManifestSHA256=sha(manifest_raw),managedNoticeManifestSHA256=MANAGED_NOTICE_SHA,
             nativeNoticeSHA256={n:sha(raw) for n,raw in native.items()},totalLicenseTexts=len(native)+len(notices)-1,
-            sdl2SceneAdapterApplied=False,managedFnaDeviceVerified=False,
-            noticeScope='Native and Managed reference manifests are historical constituent notice inventories. This combined app embeds FNA3D.framework, linked with pristine pinned SDL2-static, no SDL2main or RGB scene patch.')
+            sdl2SceneAdapterApplied=managed_gpu,managedGpuBuild=managed_gpu,
+            managedFnaDeviceVerified=False,managedGpuFrameOnDeviceVerified=False,
+            noticeScope=('Native and Managed reference manifests are historical constituent notice inventories. '
+                + ('This combined app embeds FNA3D.framework with pinned SDL2-static MODIFIED for an external, managed UIKit scene. It does not link SDL2main.'
+                   if managed_gpu else 'This combined app embeds FNA3D.framework, linked with pristine pinned SDL2-static, no SDL2main or RGB scene patch.')))
+        if managed_gpu:
+            report.update(gpu_evidence(embedded_gpu_evidence,embedded))
+            managed=files[BASE+'DeviceProbe.dll'][0]
+            report.update(compiledManagedAssemblySHA256=sha(managed),
+                          compiledManagedMetadataMarkers=verify_gpu_markers(managed,GPU_EXPORTS))
     files[BASE+'ThirdPartyNotices/BUILD-PROVENANCE.json']=((json.dumps(report,indent=2,sort_keys=True)+'\n').encode(),0o644)
     out.mkdir(parents=True)
     write_zip(out/package_name,files)
     digest=sha(read(out/package_name,TOTAL_LIMIT))
     (out/'SHA256SUMS.txt').write_text(f'{digest}  {package_name}\n',encoding='ascii')
-    (out/'README.txt').write_text(README + ('\nThis build also calls FNA3D in the same .NET process and validates native image callbacks and RGBA data. It does not test a managed GPU frame. Valid development signing must include the embedded framework.\n' if bridge else ''),encoding='utf-8')
-    return {'artifact':package_name,'fnaFrameworkPackaged':bridge,'sha256':digest,'appMembers':len(inventory),'archiveMembers':len(files),'fixtureSHA256':fixture_hash,
+    (out/'README.txt').write_text(GPU_README if managed_gpu else README + ('\nThis build also calls FNA3D in the same .NET process and validates native image callbacks and RGBA data. It does not test a managed GPU frame. Valid development signing must include the embedded framework.\n' if bridge else ''),encoding='utf-8')
+    return {'artifact':package_name,'fnaFrameworkPackaged':bridge,'managedGpuIntegrationPackaged':managed_gpu,'managedGpuFrameOnDeviceVerified':False,'sha256':digest,'appMembers':len(inventory),'archiveMembers':len(files),'fixtureSHA256':fixture_hash,
             'requiresDevelopmentSigning':True,'nativeJitVerified':False,'gameReady':False,'physicalDeviceRunVerified':False}
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--app',type=Path,required=True);p.add_argument('--fixture',type=Path,required=True)
-    p.add_argument('--commit',required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--notice-dir',type=Path,required=True);p.add_argument('--framework',type=Path);p.add_argument('--native-deps',type=Path);a=p.parse_args()
-    print(json.dumps(package(a.app,a.fixture,a.commit,a.out,a.notice_dir,framework=a.framework,native_deps=a.native_deps),sort_keys=True))
+    p.add_argument('--commit',required=True);p.add_argument('--out',type=Path,required=True);p.add_argument('--notice-dir',type=Path,required=True);p.add_argument('--framework',type=Path);p.add_argument('--native-deps',type=Path)
+    p.add_argument('--managed-gpu',action='store_true');p.add_argument('--embedded-gpu-evidence',type=Path);a=p.parse_args()
+    print(json.dumps(package(a.app,a.fixture,a.commit,a.out,a.notice_dir,framework=a.framework,native_deps=a.native_deps,managed_gpu=a.managed_gpu,embedded_gpu_evidence=a.embedded_gpu_evidence),sort_keys=True))

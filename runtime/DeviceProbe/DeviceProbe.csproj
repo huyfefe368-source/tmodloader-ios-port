@@ -34,6 +34,13 @@
     <BundleResource Include="$(TMLIProbeFixtureDir)/managed-fixture.ilbin" LogicalName="managed-fixture.ilbin" />
     <BundleResource Include="$(TMLIProbeFixtureDir)/managed-fixture.sha256" LogicalName="managed-fixture.sha256" />
   </ItemGroup>
+  <PropertyGroup Condition="'$(TMLIManagedGpu)' == 'true' and '$(RuntimeIdentifier)' == 'ios-arm64' and '$(TMLIFnaFramework)' != ''">
+    <DefineConstants>$(DefineConstants);TMLI_MANAGED_GPU_HOST</DefineConstants>
+  </PropertyGroup>
+  <Target Name="ValidateManagedGpuOptIn" BeforeTargets="PrepareForBuild" Condition="'$(TMLIManagedGpu)' == 'true'">
+    <Error Condition="'$(RuntimeIdentifier)' != 'ios-arm64' or '$(TMLIFnaFramework)' == '' or '$(TMLIProbeFixtureDir)' == ''"
+           Text="The managed graphics host requires ios-arm64, the verified managed-GPU framework, and the verified fixture directory." />
+  </Target>
   <!-- Only opt in when the device package supplies a verified framework. -->
   <Import Project="../FnaAbiProof/FnaAbiProof.targets" Condition="'$(TMLIFnaFramework)' != ''" />
 </Project>

@@ -21,6 +21,10 @@ name: iOS portability lab — compile and tests
         type: boolean
         description: With package_managed_probe, also build the bundled FNA3D native ABI test
         default: false
+      include_managed_gpu:
+        type: boolean
+        description: With both managed/FNA options, compile the internal same-process GPU path (not gameplay)
+        default: false
       package_native_rgb_probe:
         type: boolean
         description: Manual unsigned original RGB probe artifact (not game, not install ready)
@@ -48,13 +52,16 @@ jobs:
           if [[ '${{ inputs.include_fna_bridge }}' == true && '${{ inputs.package_managed_probe }}' != true ]]; then
             echo 'include_fna_bridge requires package_managed_probe' >&2; exit 2
           fi
+          if [[ '${{ inputs.include_managed_gpu }}' == true && '${{ inputs.include_fna_bridge }}' != true ]]; then
+            echo 'include_managed_gpu requires include_fna_bridge and package_managed_probe' >&2; exit 2
+          fi
           python3 ci/validate_source.py --root . --tracked
           python3 -m unittest discover -s ci -p 'test_*.py' -v
           python3 -m unittest discover -s tests -v
           (cd graphics/legacy-probe && python3 -m unittest -v)
           (cd graphics/ios-native-compile && python3 -m unittest -v)
       - name: Original C touch state host tests
-        if: ${{ !inputs.package_managed_probe }}
+        if: ${{ !inputs.package_managed_probe || inputs.include_managed_gpu }}
         run: bash graphics/test-host.sh
       - name: Report selected Xcode
         run: xcodebuild -version
@@ -85,6 +92,7 @@ jobs:
       - name: Build original C# interpreter diagnostic for iPhone (unsigned, not JIT)
         if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.package_managed_probe }}
         env:
+          TMLI_MANAGED_GPU: ${{ inputs.include_managed_gpu && '1' || '0' }}
           TMLI_INCLUDE_FNA_BRIDGE: ${{ inputs.include_fna_bridge && '1' || '0' }}
           DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
         run: bash ci/build-managed-package.sh
@@ -122,9 +130,9 @@ jobs:
         if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.package_managed_probe }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.include_fna_bridge && 'managed-fna-probe-ios-arm64-unsigned-not-a-game' || 'managed-probe-ios-arm64-unsigned-not-a-game' }}
+          name: ${{ inputs.include_managed_gpu && 'managed-gpu-internal-ios-arm64-unsigned-not-a-game' || inputs.include_fna_bridge && 'managed-fna-probe-ios-arm64-unsigned-not-a-game' || 'managed-probe-ios-arm64-unsigned-not-a-game' }}
           path: |
-            ${{ runner.temp }}/managed-probe-artifact/${{ inputs.include_fna_bridge && 'ManagedFnaProbe-unsigned.ipa' || 'ManagedProbe-unsigned.ipa' }}
+            ${{ runner.temp }}/managed-probe-artifact/${{ inputs.include_managed_gpu && 'ManagedGpuIntegration-unsigned.ipa' || inputs.include_fna_bridge && 'ManagedFnaProbe-unsigned.ipa' || 'ManagedProbe-unsigned.ipa' }}
             ${{ runner.temp }}/managed-probe-artifact/README.txt
             ${{ runner.temp }}/managed-probe-artifact/SHA256SUMS.txt
           retention-days: 7

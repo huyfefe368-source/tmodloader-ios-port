@@ -24,7 +24,7 @@ public sealed class AppDelegate : UIApplicationDelegate
 }
 
 [Register("TmlProbeSceneDelegate")]
-public sealed class ProbeSceneDelegate : UIWindowSceneDelegate
+public sealed partial class ProbeSceneDelegate : UIWindowSceneDelegate
 {
     public override UIWindow? Window { get; set; }
 
@@ -61,6 +61,12 @@ public sealed class ProbeSceneDelegate : UIWindowSceneDelegate
         var window = new UIWindow(windowScene) { RootViewController = panel };
         Window = window;
         window.MakeKeyAndVisible();
+#if TMLI_MANAGED_GPU_HOST
+        render = new GpuSceneSession(windowScene, window, report, new RgbFrameClient());
+        if (windowScene.ActivationState == UISceneActivationState.ForegroundActive)
+            render.Activate(this);
+#else
         report.Text = DeviceReport.GetOrRun();
+#endif
     }
 }

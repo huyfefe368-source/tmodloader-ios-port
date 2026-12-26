@@ -30,17 +30,28 @@ elif [[ "${TMLI_FETCH_OFFICIAL:-0}" == 1 ]]; then
 else
     echo 'Supply TMLI_IOS_ARCHIVES or opt in to the locked public dependencies.' >&2; exit 2
 fi
-# No scene/entrypoint patch: PNG readback never initializes SDL video or owns UIApplicationMain.
+# Baseline ABI builds must keep SDL pristine. GPU mode modifies only a
+# fresh digest-checked dependency checkout, never the runner's installed SDK.
+case "${TMLI_MANAGED_GPU:-0}" in
+  0) gpu=OFF ;;
+  1) gpu=ON
+     python3 "$root/graphics/ios-scene-adapter/apply_scene_patch.py" --source "$work/deps/SDL2" --managed-scene | tee "$ev/scene-patch.log"
+     ;;
+  *) echo 'TMLI_MANAGED_GPU must be exactly 0 or 1' >&2; exit 2 ;;
+esac
 cmake -S "$base" -B "$work/build" -G Ninja \
   -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT="$sdkpath" \
   -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
-  -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DCMAKE_BUILD_TYPE=Release \
   -DTMLI_BUILD_MANAGED_FNA_FRAMEWORK=ON -DTMLI_BUILD_RENDERER_APP=OFF \
-  -DTMLI_ENABLE_SDL2_SINGLE_SCENE=OFF \
+  -DTMLI_ENABLE_SDL2_SINGLE_SCENE="$gpu" -DTMLI_MANAGED_GPU="$gpu" \
   -DFNA3D_SOURCE="$work/deps/FNA3D" -DSDL2_SOURCE="$work/deps/SDL2" \
   -DMOLTENVK_ARCHIVE="$work/deps/MoltenVK/libMoltenVK.a" \
   -DNATIVE_PROBE_SOURCE="$root/graphics/native-render-probe/native-render-probe.c" \
   2>&1 | tee "$ev/configure.log"
+if [[ "$gpu" == ON ]]; then
+    python3 "$here/check-gpu-inputs.py" "$root" "$work" > "$ev/gpu-source-provenance.json"
+fi
 cmake --build "$work/build" --target tmli_managed_fna_framework --parallel 2 2>&1 | tee "$ev/framework-build.log"
 # ditto preserves bundle member modes, copy ONLY the device dynamic framework.
 ditto "$work/build/FNA3D.framework" "$work/FNA3D.framework"

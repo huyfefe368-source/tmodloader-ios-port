@@ -79,3 +79,22 @@ managed-fna-probe-ios-arm64-unsigned-not-a-game/ManagedFnaProbe-unsigned.ipa.
 The physical iPhone check uses ordinary valid signing for the framework and app.
 It tests an in-process C# call to the actual FNA3D library and reverse PNG/stream
 callbacks; it does not test managed GPU presentation, game launch or native JIT.
+
+### Internal combined managed GPU build (one runner, not a game)
+
+A manual build with `package_managed_probe=true`, `include_fna_bridge=true`
+and `include_managed_gpu=true` compiles the original managed scene and its
+modified SDL2 adapter into the same app. Without the third option the older
+codec-only build still uses pristine SDL2. The one Intel macOS runner runs
+host regressions and cross-compiles the unsigned device target. Both before
+and after embedding, it audits nonzero native definitions and dyld exports for
+the nine managed scene/frame entry points. Packaging matches the evidence to
+the embedded binary byte-for-byte, records digests of its two symbol listings,
+checks that the *packaged* CLI assembly contains the opt-in render class,
+host report literal, and expected native call names in its metadata streams,
+and preserves the modified native input hashes and both notice inventories.
+The internal artifact is
+`managed-gpu-internal-ios-arm64-unsigned-not-a-game/ManagedGpuIntegration-unsigned.ipa`.
+An artifact is not an executed frame, native JIT, mod compatibility or game
+startup. Do not publish it as a game release or request another standalone
+phone test. No user game inputs or signing credentials are required.

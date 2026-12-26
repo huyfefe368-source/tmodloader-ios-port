@@ -41,6 +41,31 @@ def inspect(fw, install, libs, nm):
             'deviceExecutionVerified':False, 'jitVerified':False, 'gameReady':False}
 
 
+def audit_bridge(nm, trie, mode):
+    if mode not in ('0','1'): raise ValueError('Unknown managed GPU mode')
+    source = Path(__file__).with_name('gpu-exports.txt').read_text().splitlines()
+    required = {'TMLI_Frame' + x for x in ('Create','Ready','Drawable','Destroy','LastError')} | {
+                'TMLI_ManagedScene' + x for x in ('Attach','Phase','Geometry','Detach')}
+    if sorted(required) != source: raise ValueError('Changed GPU bridge contract')
+    wanted = required if mode=='1' else set()
+    for label, output, pattern in (
+        ('nm',nm,r'^\s*([a-fA-F0-9]+)\s+T\s+_(TMLI_\w+)\s*$'),
+        ('dyld',trie,r'^\s*0x([a-fA-F0-9]+)\s+_(TMLI_\w+)\s*$')):
+        # Reject lab-symbol reexports, weak stubs, duplicate definitions and
+        # null addresses, not just absent symbol names. Ordinary FNA3D and
+        # Vulkan exports are independently checked by verify_managed_exports.
+        lines = [line for line in output.splitlines() if re.search(r'(?<!\w)_TMLI_\w+',line)]
+        matches = [re.fullmatch(pattern,line) for line in lines]
+        if (len(matches)!=len(wanted) or not all(matches)
+            or {m[2] for m in matches}!=wanted
+            or any(int(m[1],16)==0 for m in matches)):
+            raise ValueError(label+': wrong managed GPU bridge definitions')
+    return {'managedGpuBuild': mode=='1', 'gpuBridgeVerifiedExports': sorted(wanted),
+            'gpuBridgeVerifiedExportCount':len(wanted)}
+
+
 if __name__ == '__main__':
-    fw, install, libs, nm = map(Path, sys.argv[1:])
-    print(json.dumps(inspect(fw, install.read_text(), libs.read_text(), nm.read_text()), sort_keys=True))
+    fw, install, libs, nm, trie = map(Path, sys.argv[1:6])
+    info = inspect(fw, install.read_text(), libs.read_text(), nm.read_text())
+    info.update(audit_bridge(nm.read_text(), trie.read_text(), sys.argv[6]))
+    print(json.dumps(info, sort_keys=True))

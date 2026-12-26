@@ -1,0 +1,9 @@
+TMLI_FrameCreate
+TMLI_FrameDestroy
+TMLI_FrameDrawable
+TMLI_FrameLastError
+TMLI_FrameReady
+TMLI_ManagedSceneAttach
+TMLI_ManagedSceneDetach
+TMLI_ManagedSceneGeometry
+TMLI_ManagedScenePhase
